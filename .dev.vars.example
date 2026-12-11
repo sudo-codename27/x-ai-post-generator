@@ -1,0 +1,7 @@
+# Local testing only (npm run dev). Copy to .dev.vars. Never use these in production.
+DEV_BYPASS=true
+AI_MOCK=true
+# Or test with real AI on your machine:
+# AI_MOCK=false
+# GROQ_API_KEY=...
+# OPENROUTER_API_KEY=...

@@ -1,0 +1,41 @@
+name = "x-ai-post-generator"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+# Preview URLs are off so there is no second, unprotected address for the app.
+preview_urls = false
+
+# Every :00 and :30 from 04:00 to 18:30 UTC (09:30–00:00 IST).
+# The code keeps only 10:00–23:30 IST, so 28 runs a day.
+[triggers]
+crons = ["0,30 4-18 * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "x-agent-db"
+database_id = "PASTE_YOUR_DATABASE_ID_HERE"   # from: npx wrangler d1 create x-agent-db
+
+[vars]
+# --- Login (Cloudflare Access). Fill these in at step 9 of the README. ---
+ALLOWED_EMAIL = ""         # your email; several allowed if comma separated
+ACCESS_TEAM_DOMAIN = ""    # e.g. yourteam.cloudflareaccess.com
+ACCESS_AUD = ""            # the Application Audience (AUD) tag from Access
+
+# --- Schedule (India Standard Time) ---
+TIMEZONE_OFFSET_MIN = "330"
+ACTIVE_START = "10:00"
+ACTIVE_END = "24:00"
+
+# --- AI models ---
+NORMAL_MODEL = "openai/gpt-oss-120b"                                      # Groq
+SPICY_MODEL = "cognitivecomputations/dolphin-mistral-24b-venice-edition"  # OpenRouter
+
+# API keys are NOT here. Set them as secrets:
+#   npx wrangler secret put GROQ_API_KEY
+#   npx wrangler secret put OPENROUTER_API_KEY
+
+# Bundle the dashboard files as text
+[[rules]]
+type = "Text"
+globs = ["**/*.html", "**/*.client.js"]
+fallthrough = false
