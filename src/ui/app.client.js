@@ -171,10 +171,14 @@
   function fmt(iso) { return iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : ''; }
   function intentUrl(text) { return 'https://x.com/intent/tweet?text=' + encodeURIComponent(text); }
   function openInX(text) { window.open(intentUrl(text), '_blank', 'noopener'); }
-  function counter(ta, out) {
+  function counter(ta, out, warn) {
     var n = ta.value.length;
     out.textContent = n + ' / ' + MAX;
     out.classList.toggle('over', n > MAX);
+    warn.hidden = n < MAX;
+    warn.classList.toggle('over', n > MAX);
+    warn.textContent = n < MAX ? '' : n === MAX ? '⚠ You\'ve reached X\'s limit of ' + MAX + ' characters.'
+      : '⚠ ' + (n - MAX) + ' over X\'s limit of ' + MAX + ' characters. Shorten it before saving or posting.';
   }
   function commas(s) { return s.split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
 
@@ -321,9 +325,11 @@
     var ta = el('textarea', {});
     ta.value = d.text;
     var cnt = el('span', { cls: 'count' });
-    ta.addEventListener('input', function () { counter(ta, cnt); });
-    counter(ta, cnt);
+    var warn = el('div', { cls: 'limit', role: 'status' });
+    ta.addEventListener('input', function () { counter(ta, cnt, warn); });
+    counter(ta, cnt, warn);
     card.appendChild(ta);
+    card.appendChild(warn);
     card.appendChild(el('div', { cls: 'row' }, [cnt]));
     card.appendChild(el('div', { cls: 'row' }, [
       el('button', { cls: 'b op', text: 'Save', on: { click: function (ev) {
@@ -396,12 +402,13 @@
 
   // ---------- compose ----------
   var draft = $('#draft');
-  draft.addEventListener('input', function () { counter(draft, $('#draftCount')); });
+  function countDraft() { counter(draft, $('#draftCount'), $('#draftWarn')); }
+  draft.addEventListener('input', countDraft);
   $('#saveDraft').addEventListener('click', function () {
     var b = this;
     busy(b, function () {
       return api('/api/drafts', 'POST', { text: draft.value }).then(function () {
-        draft.value = ''; counter(draft, $('#draftCount')); toast('Saved to queue'); loadState();
+        draft.value = ''; countDraft(); toast('Saved to queue'); loadState();
       });
     });
   });
@@ -412,7 +419,7 @@
     openInX(text); // open first, on the click
     api('/api/drafts', 'POST', { text: text })
       .then(function (d) { return api('/api/drafts/' + d.id + '/post', 'POST', {}); })
-      .then(function () { draft.value = ''; counter(draft, $('#draftCount')); toast('Opened in X and saved to Posted'); loadState(); })
+      .then(function () { draft.value = ''; countDraft(); toast('Opened in X and saved to Posted'); loadState(); })
       .catch(function (e) { toast(e.message, true); });
   });
 

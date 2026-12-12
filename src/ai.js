@@ -1,6 +1,8 @@
 // Writes one tweet draft with Groq (normal lane) or OpenRouter (spicy lane).
 import { findNever } from './safety.js';
 
+export const MAX_CHARS = 280; // X's limit for one tweet
+
 const FORMATS = [
   'a one-liner',
   'a short observation',
@@ -119,6 +121,20 @@ export function cleanTweet(raw) {
   return t.replace(/\n{3,}/g, '\n\n').trim();
 }
 
+// Last resort for a tweet that is still too long: end at the last full sentence
+// that fits, or at the last whole word if there is no sensible sentence end.
+export function fitTweet(text, max = MAX_CHARS) {
+  if (text.length <= max) return text;
+  const head = text.slice(0, max);
+  const ends = [...head.matchAll(/[.!?…]["”')]*(?=\s|$)|\S(?=\n)/g)];
+  const last = ends.at(-1);
+  const end = last ? last.index + last[0].length : 0;
+  // A cut right at the limit may be inside a word, so only trust it if a space follows.
+  if (end >= 60 && (end < max || /\s/.test(text[max]))) return head.slice(0, end).trim();
+  const words = text.slice(0, max - 1).replace(/\s+\S*$/, '').replace(/[\s,;:]+$/, '');
+  return `${words}…`;
+}
+
 /**
  * @returns {Promise<{text: string, model: string}>}
  */
@@ -147,27 +163,39 @@ export async function draftTweet(env, lane, { persona, samples, recent }) {
   if (!cfg.key) throw new Error(`${cfg.keyName} is not set (npx wrangler secret put ${cfg.keyName})`);
 
   const { messages, label } = buildMessages(lane, persona, samples, recent);
-  const res = await fetch(cfg.url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.key}`, ...cfg.headers },
-    body: JSON.stringify({
-      model: cfg.model,
-      messages,
-      temperature: 0.95,
-      max_tokens: 1000,
-      // Groq's gpt-oss models "think" first; keep that short so the tweet fits.
-      ...(spicy ? {} : { reasoning_effort: 'low' }),
-    }),
-    signal: AbortSignal.timeout(25000),
-  });
+  const ask = async (msgs) => {
+    const res = await fetch(cfg.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.key}`, ...cfg.headers },
+      body: JSON.stringify({
+        model: cfg.model,
+        messages: msgs,
+        temperature: 0.95,
+        max_tokens: 1000,
+        // Groq's gpt-oss models "think" first; keep that short so the tweet fits.
+        ...(spicy ? {} : { reasoning_effort: 'low' }),
+      }),
+      signal: AbortSignal.timeout(25000),
+    });
+    if (!res.ok) {
+      const body = (await res.text()).slice(0, 300);
+      const hint = res.status === 402 ? ' (out of OpenRouter credit)' : res.status === 429 ? ' (rate limited, will try next slot)' : '';
+      throw new Error(`${spicy ? 'OpenRouter' : 'Groq'} ${res.status}${hint}: ${body}`);
+    }
+    const data = await res.json();
+    return stripThemeLabel(cleanTweet(data?.choices?.[0]?.message?.content), label);
+  };
 
-  if (!res.ok) {
-    const body = (await res.text()).slice(0, 300);
-    const hint = res.status === 402 ? ' (out of OpenRouter credit)' : res.status === 429 ? ' (rate limited, will try next slot)' : '';
-    throw new Error(`${spicy ? 'OpenRouter' : 'Groq'} ${res.status}${hint}: ${body}`);
-  }
-  const data = await res.json();
-  const text = stripThemeLabel(cleanTweet(data?.choices?.[0]?.message?.content), label);
+  let text = await ask(messages);
   if (!text) throw new Error('AI returned an empty draft');
+  if (text.length > MAX_CHARS) {
+    // Ask once for a shorter version. If that fails or is still too long, trim.
+    const shorter = await ask([
+      ...messages,
+      { role: 'assistant', content: text },
+      { role: 'user', content: `That is ${text.length} characters, over the limit. Rewrite it in under 240 characters, same idea and voice. Output only the tweet.` },
+    ]).catch(() => '');
+    text = fitTweet(shorter || text);
+  }
   return { text, model: cfg.model };
 }

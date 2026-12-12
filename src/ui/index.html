@@ -85,6 +85,8 @@
   @media (hover:hover){.tag:hover button{visibility:visible}}
   body.paused #compose textarea{opacity:.5}
   label{display:block;font-size:13px;color:var(--muted);margin:14px 0 4px}
+  .limit{margin-top:8px;padding:8px 12px;border:1px solid var(--warn);border-radius:8px;background:rgba(210,153,34,.15);color:var(--warn);font-size:13px;font-weight:600}
+  .limit.over{border-color:var(--bad);background:rgba(248,81,73,.15);color:var(--bad)}
   .count{margin-left:auto;font-size:13px;color:var(--muted)} .count.over{color:var(--bad)}
   .empty{color:var(--muted);text-align:center;padding:28px 0}
   .help{font-size:13px;color:var(--muted)}
@@ -208,6 +210,7 @@
   <section id="compose">
     <div class="card">
       <textarea id="draft" placeholder="Write your own tweet…" maxlength="400"></textarea>
+      <div class="limit" id="draftWarn" role="status" hidden></div>
       <div class="row"><span class="count" id="draftCount">0 / 280</span></div>
       <div class="row">
         <button class="b op" id="postNow">Open in X now</button>

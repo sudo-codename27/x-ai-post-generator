@@ -1,10 +1,9 @@
 // X Agent: Cloudflare Worker (dashboard + API + 30-minute timer)
 import { authorize, AuthError } from './auth.js';
-import { draftTweet } from './ai.js';
+import { draftTweet, MAX_CHARS } from './ai.js';
 import { checkSafety, findNever } from './safety.js';
 import { INDEX_HTML, APP_JS } from './ui.js';
 
-const MAX_CHARS = 280;
 const PAUSED_MSG = 'Paused. Turn the master switch back on to continue.';
 
 const DEFAULTS = {
@@ -139,11 +138,7 @@ async function makeDraft(env, lane, kind) {
 
   const safety = checkSafety(draft.text, lane, { never: persona.never || [], isAI: true });
   const status = safety.blocked ? 'blocked' : 'pending';
-  const reason = safety.blocked
-    ? safety.reason
-    : draft.text.length > MAX_CHARS
-      ? `Over ${MAX_CHARS} characters: edit before posting`
-      : null;
+  const reason = safety.blocked ? safety.reason : null; // draftTweet keeps the text within MAX_CHARS
   const ts = nowIso();
   const row = await env.DB.prepare(
     'INSERT INTO drafts (text, lane, status, reason, model, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *',
