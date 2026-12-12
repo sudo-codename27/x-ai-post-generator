@@ -16,6 +16,10 @@ binding = "DB"
 database_name = "x-agent-db"
 database_id = "PASTE_YOUR_DATABASE_ID_HERE"   # from: npx wrangler d1 create x-agent-db
 
+[[r2_buckets]]
+binding = "IMAGES"
+bucket_name = "x-agent-assets"   # from: npx wrangler r2 bucket create x-agent-assets
+
 [vars]
 # --- Login (Cloudflare Access). Fill these in at step 9 of the README. ---
 ALLOWED_EMAIL = ""         # your email; several allowed if comma separated

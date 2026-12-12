@@ -1,6 +1,10 @@
-# X Agent
+# X (Twitter) AI Post Generator
 
-Your private tweet-drafting agent on Cloudflare (free plan).
+An AI agent that drafts X (Twitter) posts in your own voice, on Cloudflare's free plan. It writes drafts on a schedule, you review them, and one tap opens X with the post filled in. It never posts by itself.
+
+> **Bring your own keys.** This repo contains no API keys, emails or account IDs. You add your own during setup, and your API keys are stored as encrypted Cloudflare secrets, never in the code.
+
+> **Content note:** besides normal posts, the app has an optional **spicy** lane for adult (18+) humour with built-in safety limits. Set the Persona slider to 0% spicy to turn it off.
 
 - Every **30 minutes from 10:00 am to midnight IST** (28 times a day) it writes **one draft** in your voice and adds it to your **queue**.
 - Drafts are **normal** (Groq, GPT-OSS 120B, free) or **spicy** (OpenRouter, Venice Uncensored, a few cents a month). The Persona tab's slider sets the mix (50/50 by default).
@@ -12,6 +16,7 @@ Your private tweet-drafting agent on Cloudflare (free plan).
 - **Master pause** (the switch at the top) stops everything: no AI drafts, no AI calls, no midnight clear, and approving, posting and deleting are locked. Your queue is kept. Persona settings can still be edited while paused. When you resume, the drafts missed **today** are written too, about one a minute.
 - **Safety filter** (always on): AI drafts that pair sexual content with minors or age wording, non-consent wording, or tag an account are blocked. So are AI drafts containing words on your never-list, and topics, hashtags and sample tweets containing those words are never sent to the AI.
 - **Login** through Cloudflare Access (GitHub login or a one-time code to your email). The app also checks the login token itself, so if Access is ever switched off, it locks everyone out rather than opening up.
+- **Cover photo and wallpaper:** upload your own header banner and page background, cropped in the app and stored in Cloudflare R2.
 - Works in a **phone browser**. Add it to your home screen for quick access.
 
 ---
@@ -30,13 +35,13 @@ You need [Node.js 20 or newer](https://nodejs.org) on your computer.
 3. **Keys → Create key.** Give it a **credit limit** (e.g. $5), so a leaked key can't drain your balance. Copy it for step 7.
 
 ### 3. Install
-Get the code (from your private GitHub repo), open a terminal inside the folder, and run:
 ```bash
-git clone https://github.com/<your-username>/x-agent-cf.git
-cd x-agent-cf
+git clone https://github.com/sudo-codename27/x-ai-post-generator.git
+cd x-ai-post-generator
 npm install
+cp seed.example.sql seed.sql
 ```
-`seed.sql` isn't on GitHub (it holds your persona and samples). On a fresh computer, create it again or skip `npm run db:seed` in step 6 and fill in the Persona tab instead.
+`seed.sql` holds your starter persona and sample tweets. Edit it to sound like you (or edit everything later in the Persona tab). It's in `.gitignore`, so your copy never reaches GitHub.
 
 ### 4. Log in to Cloudflare
 ```bash
@@ -45,11 +50,12 @@ npx wrangler login
 A browser window opens. Approve it.
 
 ### 5. Create the database and image storage
+First enable **R2** in the Cloudflare dashboard (**R2 Object Storage**). It may ask for a payment method, but this app stays well within the free tier. Then run:
 ```bash
 npx wrangler d1 create x-agent-db
 npx wrangler r2 bucket create x-agent-assets
 ```
-The first command prints a `database_id`. Paste it into `wrangler.toml` in place of `PASTE_YOUR_DATABASE_ID_HERE`. The R2 bucket stores cover photos and wallpapers; its binding is already in `wrangler.toml`.
+The first command prints a `database_id`. Paste it into `wrangler.toml` in place of `PASTE_YOUR_DATABASE_ID_HERE`. The R2 bucket stores the cover photo and wallpaper; its binding is already in `wrangler.toml`.
 
 ### 6. Create the tables and load your starter samples
 ```bash
@@ -69,12 +75,12 @@ npx wrangler secret put OPENROUTER_API_KEY
 ```bash
 npm run deploy
 ```
-It prints your app's address, like `https://x-agent.<your-subdomain>.workers.dev`. If you open it now, you'll see "Login is not set up yet". That's expected: the app stays locked until step 9.
+It prints your app's address, like `https://x-ai-post-generator.<your-subdomain>.workers.dev`. If you open it now, you'll see "Login is not set up yet". That's expected: the app stays locked until step 9.
 
 ### 9. Turn on the login (Cloudflare Access, free)
 1. In the Cloudflare dashboard, open **Zero Trust**. The first time, it asks you to pick a **team name** and a plan: choose the **Free** plan. Your team domain is `<team-name>.cloudflareaccess.com`.
 2. Go to **Access → Applications → Add an application → Self-hosted**.
-3. Application domain: your app's address from step 8 (`x-agent.<your-subdomain>.workers.dev`).
+3. Application domain: your app's address from step 8 (`x-ai-post-generator.<your-subdomain>.workers.dev`).
 4. Add a **policy**: Action **Allow**, Include → **Emails** → your email address.
 5. Login method: **GitHub** (add it under **Settings → Authentication → Login methods**) or **One-time PIN** (a code is emailed to you). Save. Whichever you use, the email it gives must match `ALLOWED_EMAIL`.
 6. Open the application you just made and copy its **Application Audience (AUD) Tag**.
@@ -96,17 +102,10 @@ Go to your app's address, log in, and you're in. Add it to your phone's home scr
 
 Then open the **Persona** tab and replace the starter samples with your real tweets, and add hashtags if you like. Better samples give better drafts.
 
-### 11. Save the code to a private GitHub repo
-In VS Code: **Source Control** (`Ctrl+Shift+G`) → **Publish Branch** → **Publish to GitHub private repository**.
+### 11. Keep your own copy private
+Once you fill in `wrangler.toml` (email, Access IDs, database ID), keep your copy in a **private** repository. `.gitignore` keeps `seed.sql` (your samples), `.dev.vars`, any `.env` file, `.wrangler/` and `node_modules` out of git. Your API keys are Cloudflare secrets and are never in the code.
 
-`.gitignore` keeps `seed.sql` (your samples), `.dev.vars`, any `.env` file, `.wrangler/` and `node_modules` out of GitHub. Your API keys are Cloudflare secrets and are never in the code.
-
-After later changes: in Source Control, type a message, then **Commit & Push**.
-
-### 12. Automatic deploys from GitHub
-The Worker is connected to this repo with Cloudflare **Workers Builds** (Worker → Settings → Builds). Every push to `main` deploys the app automatically within a minute or two, so you don't need to run `npm run deploy`. Build history is under the Worker's **Deployments** tab. Preview builds are off, so the app keeps a single address behind Access.
-
-Only pushed changes go live: edits on your computer do nothing until they're pushed.
+Pushing to GitHub doesn't update the live app: run `npm run deploy` for that.
 
 ---
 
@@ -123,11 +122,14 @@ Only pushed changes go live: edits on your computer do nothing until they're pus
 | Delete one blocked or rejected draft | Blocked & rejected → **Delete** |
 | Empty the blocked and rejected list | Blocked & rejected → **Clear list** → confirm |
 | Steer the AI's themes | Persona → topics and hashtags (normal and spicy) → Save |
-| Set a header banner | Persona → **Cover photo** → tap to upload → drag to crop → Crop & save → Save persona |
-| Set a page wallpaper | Persona → **Wallpaper** → tap to upload → drag to crop → Crop & save → Save persona |
+| Set a header banner | Persona → **Cover photo** → choose an image → drag to position → **Crop & save** |
+| Set a page background | Persona → **Wallpaper** → choose an image → drag to position → **Crop & save** |
+| Remove either image | Persona → **Remove** → save the persona |
 | Stop everything | Tap the **Running** switch → it turns red: **Paused** |
 | Change the mix | Persona → slider (0–100% spicy) → Save |
 | See what happened | **Activity** tab (every run, pause, midnight clear and error) |
+
+**Images:** files can be up to 10 MB. The cover is saved at 800×250 px and the wallpaper at 720×1280 px, and you get a warning if the original is small enough to look blurry. **Crop & save** stores the image straight away and deletes the one it replaces.
 
 **What gets deleted, and when:**
 
@@ -138,6 +140,7 @@ Only pushed changes go live: edits on your computer do nothing until they're pus
 | Your USER tweets in the queue | Never automatically |
 | Blocked and rejected drafts | After 30 days, or when you delete them |
 | Activity log | After 14 days |
+| Cover photo and wallpaper | When you upload a replacement |
 
 Deleted tweets are gone for good. The midnight clear is skipped while the app is paused.
 
@@ -154,7 +157,7 @@ Deleted tweets are gone for good. The midnight clear is skipped while the app is
 
 - **Hours:** `ACTIVE_START` / `ACTIVE_END` in `wrangler.toml` (IST). If you go outside 09:30–00:00 IST, also widen the `crons` line. The 00:00 IST run (18:30 UTC) is the midnight clear, so keep it in the `crons` line, and keep it running every minute so missed drafts can catch up.
 - **Models:** `NORMAL_MODEL` (any Groq model ID) and `SPICY_MODEL` (any OpenRouter model ID) in `wrangler.toml`.
-- After any change to `wrangler.toml` or the code: commit and push. Cloudflare deploys it (step 12).
+- After any change to `wrangler.toml` or the code: `npm run deploy`.
 
 ## Troubleshooting
 
@@ -167,6 +170,7 @@ Check the **Activity** tab first.
 | `… is not set` | Run `npx wrangler secret put …` for that key (step 7). |
 | "Login is not set up yet" | Finish step 9 and deploy again. |
 | "This account is not allowed" | `ALLOWED_EMAIL` doesn't match the email you logged in with. |
+| "Upload failed — try again" | Check that the `x-agent-assets` bucket exists (step 5) and that `wrangler.toml` has the `IMAGES` binding. |
 | A spicy model stops working | OpenRouter retires models sometimes. Pick another in `SPICY_MODEL`. |
 
 Live server logs: `npm run logs`.
@@ -175,7 +179,8 @@ Live server logs: `npm run logs`.
 
 - **Access token checked in the app:** every request's Access token is verified in code (signature, audience, issuer, expiry, email). The app fails closed.
 - **Protected address:** preview URLs are off, so there is no second address that skips Access.
-- **Request protection:** state-changing requests must be same-origin JSON (CSRF guard). Pages carry a strict Content-Security-Policy, and drafts are always displayed as text, never as HTML.
+- **Request protection:** state-changing requests must be same-origin, and must be JSON apart from image uploads (CSRF guard). Pages carry a strict Content-Security-Policy, and drafts are always displayed as text, never as HTML.
+- **Images:** the storage bucket is only read through the app, so your cover and wallpaper sit behind the same login.
 - **Keys:** stored as Cloudflare secrets. Keep a credit limit on the OpenRouter key, and rotate keys if you ever suspect a leak.
 - **Safety filter limits:** the filter is a keyword backstop, not a guarantee. Reading each draft before you post is the real control.
 
@@ -192,11 +197,19 @@ Run a scheduled slot by hand: `curl "http://localhost:8787/cdn-cgi/handler/sched
 
 | File | What it does |
 |---|---|
-| `src/index.js` | Routes, API, master pause, 30-minute timer, midnight clear |
+| `src/index.js` | Routes, API, image storage, master pause, 30-minute timer, midnight clear |
 | `src/ai.js` | Prompts, calls to Groq / OpenRouter, text clean-up |
 | `src/safety.js` | Safety filter |
 | `src/auth.js` | Cloudflare Access token check |
 | `src/ui/` | Dashboard (HTML + JavaScript) |
 | `schema.sql` | Database tables |
-| `seed.sql` | Starter persona and samples (not pushed to GitHub) |
+| `seed.example.sql` | Starter persona and samples. Copy to `seed.sql` (not pushed to GitHub) |
 | `wrangler.toml` | Cloudflare settings (Workers, D1, R2, crons) |
+
+## Time zone
+
+The schedule is set for India Standard Time (`TIMEZONE_OFFSET_MIN = "330"`). For another time zone, change `TIMEZONE_OFFSET_MIN` (minutes ahead of UTC) and shift the `crons` line in `wrangler.toml` so it covers your active hours and your local midnight.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
