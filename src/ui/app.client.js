@@ -42,21 +42,24 @@
           warn.textContent = 'Image is smaller than 800×250 px — it may appear blurry.';
           warn.hidden = false;
         } else { warn.hidden = true; }
-        var box = $('#cropBox');
-        var bW = box.clientWidth, bH = box.clientHeight || Math.round(bW * 5 / 16);
-        var scale = Math.max(bW / img.width, bH / img.height);
-        cropState.img = img; cropState.scale = scale;
-        cropState.boxW = bW; cropState.boxH = bH;
-        cropState.x = (bW - img.width * scale) / 2;
-        cropState.y = (bH - img.height * scale) / 2;
-        var ci = $('#cropImg');
-        ci.src = img.src;
-        ci.style.width = (img.width * scale) + 'px';
-        ci.style.height = (img.height * scale) + 'px';
-        ci.style.transform = 'translate(' + cropState.x + 'px,' + cropState.y + 'px)';
         prevCover = coverData;
         setCover(''); // purge old data while choosing new one
-        $('#cropModal').classList.add('open');
+        $('#cropModal').classList.add('open'); // open first so box has real dimensions
+        requestAnimationFrame(function () {
+          var box = $('#cropBox');
+          var bW = box.clientWidth || Math.min(window.innerWidth - 64, 588);
+          var bH = Math.round(bW * 5 / 16);
+          var scale = Math.max(bW / img.width, bH / img.height);
+          cropState.img = img; cropState.scale = scale;
+          cropState.boxW = bW; cropState.boxH = bH;
+          cropState.x = clamp((bW - img.width * scale) / 2, bW - img.width * scale, 0);
+          cropState.y = clamp((bH - img.height * scale) / 2, bH - img.height * scale, 0);
+          var ci = $('#cropImg');
+          ci.src = img.src;
+          ci.style.width = (img.width * scale) + 'px';
+          ci.style.height = (img.height * scale) + 'px';
+          ci.style.transform = 'translate(' + cropState.x + 'px,' + cropState.y + 'px)';
+        });
       };
       img.src = ev.target.result;
     };
