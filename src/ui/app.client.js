@@ -579,6 +579,13 @@
     loadState();
   }));
 
+  // ---------- no page zoom ----------
+  // Phones: the viewport tag and touch-action in index.html, plus Safari's own pinch event here.
+  // Computers: Ctrl/⌘ + scroll (also a touchpad pinch) and Ctrl/⌘ with + or -. Ctrl+0 still resets.
+  on(document, 'gesturestart', (e) => e.preventDefault());
+  window.addEventListener('wheel', (e) => { if (e.ctrlKey || e.metaKey) e.preventDefault(); }, { passive: false });
+  on(window, 'keydown', (e) => { if ((e.ctrlKey || e.metaKey) && ['+', '=', '-', '_'].includes(e.key)) e.preventDefault(); });
+
   // ---------- start ----------
   api('/api/settings').then((s) => setImages(s.persona));
   loadState().then(loaders.queue);
