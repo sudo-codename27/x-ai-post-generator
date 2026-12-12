@@ -27,7 +27,7 @@
   .banner{display:none;background:rgba(248,81,73,.12);border:1px solid var(--bad);color:#ffb3ad;border-radius:10px;padding:10px 14px;margin:12px 0;font-size:14px}
   body.paused .banner{display:block}
   .menubar{max-width:760px;margin:0 auto;padding:0 6px}
-  #menuBtn{display:flex;align-items:center;gap:12px;background:none;border:none;color:var(--text);font:inherit;font-weight:700;padding:10px;cursor:pointer}
+  #menuBtn{display:flex;width:100%;align-items:center;gap:12px;background:none;border:none;color:var(--text);font:inherit;font-weight:700;padding:10px;cursor:pointer}
   #menuBtn .badge{margin-left:0}
   .burger{display:block;position:relative;width:24px;height:16px}
   .burger i{position:absolute;left:0;width:100%;height:2px;border-radius:2px;background:currentColor;transition:transform .45s var(--ease),opacity .3s}
@@ -46,7 +46,7 @@
   body.menu-open #menuClose i:nth-child(1){transform:translateY(7px) rotate(45deg)}
   body.menu-open #menuClose i:nth-child(2){opacity:0}
   body.menu-open #menuClose i:nth-child(3){transform:translateY(-7px) rotate(-45deg)}
-  #menuBtn .burger{transition:visibility 0s .45s}
+  #menuBtn .burger{margin-left:auto;transition:visibility 0s .45s}
   body.menu-open #menuBtn .burger{visibility:hidden;transition-delay:0s}
   nav{margin:auto;display:flex;flex-direction:column;align-items:center;gap:clamp(2px,3vh,26px)}
   nav button{position:relative;background:none;border:none;color:var(--text);padding:8px 0;font:inherit;font-size:clamp(15px,4.6vw,18.5px);font-weight:700;line-height:1.4;letter-spacing:.16em;text-indent:.16em;text-transform:uppercase;white-space:nowrap;cursor:pointer}
@@ -155,8 +155,8 @@
   #queue>.row>*,#queueList .card>.row:last-child>button.b{padding:8px 4px;font-size:14px;font-weight:700;line-height:1.5;text-align:center;white-space:nowrap}
   /* Clear fill and outline on each, so a solid button doesn't look bigger than an outlined one */
   #queueList .card>.row:last-child>button.b{border:1px solid var(--accent)}
-  #queueList .card>.row:last-child>button.b.post-x{background:#000;color:#fff;border-color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
-  @media (hover:hover){#queueList .card>.row:last-child>button.b.post-x:hover{background:#272c30}}
+  #queueList .card>.row:last-child>button.b.post-x{background:rgba(0,0,0,.35);color:#fff;border-color:rgba(255,255,255,.6);box-shadow:none}
+  @media (hover:hover){#queueList .card>.row:last-child>button.b.post-x:hover{background:rgba(0,0,0,.55)}}
   #queueList .card>.row:last-child>button.b.sec{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.6)}
   #queueList .card>.row:last-child>button.b.bad{background:rgba(248,81,73,.2);border-color:var(--bad)}
   /* + Draft: Normal and Spicy slide out to the right from under it */
