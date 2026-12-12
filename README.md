@@ -125,13 +125,13 @@ Pushing to GitHub doesn't update the live app: run `npm run deploy` for that.
 | Empty the blocked and rejected list | Blocked & rejected → **Clear list** → confirm |
 | Steer the AI's themes | Persona → topics and hashtags (normal and spicy) → Save |
 | Set a header banner | Persona → **Cover photo** → choose an image → drag to position → **Crop & save** |
-| Set a page background | Persona → **Wallpaper** → choose an image → position it for phones → **Next** → position it for computers → **Crop & save** |
+| Set a page background | Persona → **Wallpaper** → choose an image → drag to position → **Crop & save** |
 | Remove either image | Persona → **Remove** → save the persona |
 | Stop everything | Tap the **Live** switch → confirm → it turns red: **Pause** |
 | Change the mix | Persona → slider (0–100% spicy) → Save |
 | See what happened | ☰ → **Activity** (every run, pause, midnight clear and error) |
 
-**Images:** files can be up to 10 MB. The cover is saved at 800×250 px. The wallpaper fills the space below the menu bar and is saved twice: up to 1080 px wide for phones and up to 1920 px wide for computers. The crop for the device you're on has the exact shape of that space. You get a warning if the original is small enough to look blurry. **Crop & save** stores the image straight away and deletes every older file of that type. **Remove** only hides the image: its file is deleted at your next upload.
+**Images:** files can be up to 10 MB. The cover is saved at 800×250 px. The wallpaper fills the space below the menu bar and is saved up to 1080 px wide. On a computer the app is a phone-shaped column in the middle of the window, so the same picture fits both. You get a warning if the original is small enough to look blurry. **Crop & save** stores the image straight away and deletes every older file of that type. **Remove** only hides the image: its file is deleted at your next upload.
 
 **What gets deleted, and when:**
 
