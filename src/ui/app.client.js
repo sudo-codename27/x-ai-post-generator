@@ -358,6 +358,10 @@
       });
     });
   }
+  $('#draftToggle').addEventListener('click', function () {
+    var open = this.parentNode.classList.toggle('open');
+    this.setAttribute('aria-expanded', open);
+  });
   $('#genNormal').addEventListener('click', function () { gen('normal', this); });
   $('#genSpicy').addEventListener('click', function () { gen('spicy', this); });
 
