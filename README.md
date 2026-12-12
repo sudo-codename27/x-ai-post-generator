@@ -13,7 +13,7 @@ An AI agent that drafts X (Twitter) posts in your own voice, on Cloudflare's fre
 - You **approve** each draft with **Open in X**, which opens X's post box (or the X app on Android) with the text filled in. You press Post. Nothing ever posts by itself, and the paid X API isn't used.
 - **Write** your own tweets (labelled **USER**), then post them now or save them to the queue.
 - **Midnight clear** (12:00 am IST): AI drafts in the queue and everything in Posted are deleted. Your own **USER** tweets in the queue are kept. Skipped while paused.
-- **Master pause** (the switch at the top) stops everything: no AI drafts, no AI calls, no midnight clear, and approving, posting and deleting are locked. Your queue is kept. Persona settings can still be edited while paused.
+- **Master pause** (the switch at the top) stops everything: no AI drafts, no AI calls, no midnight clear, and approving, posting and deleting are locked. Your queue is kept. Persona settings can still be edited while paused. When you resume, the drafts missed **today** are written too, about one a minute.
 - **Safety filter** (always on): AI drafts that pair sexual content with minors or age wording, non-consent wording, or tag an account are blocked. So are AI drafts containing words on your never-list, and topics, hashtags and sample tweets containing those words are never sent to the AI.
 - **Login** through Cloudflare Access (GitHub login or a one-time code to your email). The app also checks the login token itself, so if Access is ever switched off, it locks everyone out rather than opening up.
 - Works in a **phone browser**. Add it to your home screen for quick access.
@@ -146,7 +146,7 @@ Deleted tweets are gone for good. The midnight clear is skipped while the app is
 
 ## Changing things
 
-- **Hours:** `ACTIVE_START` / `ACTIVE_END` in `wrangler.toml` (IST). If you go outside 09:30–00:00 IST, also widen the `crons` line. The 00:00 IST run (18:30 UTC) is the midnight clear, so keep it in the `crons` line.
+- **Hours:** `ACTIVE_START` / `ACTIVE_END` in `wrangler.toml` (IST). If you go outside 09:30–00:00 IST, also widen the `crons` line. The 00:00 IST run (18:30 UTC) is the midnight clear, so keep it in the `crons` line, and keep it running every minute so missed drafts can catch up.
 - **Models:** `NORMAL_MODEL` (any Groq model ID) and `SPICY_MODEL` (any OpenRouter model ID) in `wrangler.toml`.
 - After any change to `wrangler.toml` or the code: `npm run deploy`.
 

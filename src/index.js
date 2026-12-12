@@ -11,6 +11,9 @@ const DEFAULTS = {
   paused: false,
   spicy_pct: 50,
   lane_acc: 0,
+  paused_at: null,
+  backlog: 0, // missed drafts still to be written after a pause
+  backlog_fails: 0,
   persona: { about: '', voice: '', language: 'English', topics: [], never: [], hashtags: { normal: [], spicy: [] } },
   samples: { normal: [], spicy: [] },
 };
@@ -160,10 +163,42 @@ async function housekeeping(env) {
   ]);
 }
 
+// ---------------- catch-up after a pause ----------------
+// The 30-minute slots that passed during the pause, counting today's only:
+// anything older would already have been removed by the midnight clear.
+function missedSlots(env, pausedAt, now) {
+  if (!pausedAt) return 0;
+  const offset = Number(env.TIMEZONE_OFFSET_MIN || 330) * 60000;
+  const midnight = Math.floor((now.getTime() + offset) / 86400000) * 86400000 - offset;
+  const from = Math.max(new Date(pausedAt).getTime(), midnight);
+  const slot = 30 * 60000;
+  let n = 0;
+  for (let t = (Math.floor((from + offset) / slot) + 1) * slot - offset; t <= now.getTime(); t += slot) {
+    if (inWindow(env, new Date(t))) n++;
+  }
+  return n;
+}
+
+// Writes one missed draft. A draft that fails three times in a row is given up on.
+async function catchUp(env) {
+  if (!(await getSetting(env, 'backlog')) || (await getSetting(env, 'paused'))) return;
+  const lane = await nextLane(env, { advance: true });
+  let fails = 0;
+  try {
+    await makeDraft(env, lane, 'catch-up');
+  } catch (e) {
+    if (e.status === 423) return; // paused while drafting: keep it for later
+    fails = (await getSetting(env, 'backlog_fails')) + 1;
+  }
+  await setSetting(env, 'backlog_fails', fails % 3);
+  if (fails === 0 || fails >= 3) await setSetting(env, 'backlog', Math.max(0, (await getSetting(env, 'backlog')) - 1));
+}
+
 // Midnight clear: removes AI drafts from Queue and Posted, and the user's own
 // tweets from Posted. The user's own tweets in the Queue stay. Skipped while
 // paused, because pause keeps the queue as it is.
 async function midnightClear(env) {
+  await setSetting(env, 'backlog', 0); // yesterday's missed drafts are dropped
   if (await getSetting(env, 'paused')) {
     await logRun(env, 'cron', null, true, 'Midnight clear skipped: paused');
     return;
@@ -178,6 +213,8 @@ async function scheduledRun(env, scheduledTime) {
   const when = new Date(scheduledTime);
   if (localMinutes(env, when) === 0) return midnightClear(env);
   if (!inWindow(env, when)) return;
+  // The timer fires every minute; the minutes between slots are for catching up.
+  if (localMinutes(env, when) % 30 !== 0) return catchUp(env);
   await housekeeping(env);
   if (await getSetting(env, 'paused')) {
     await logRun(env, 'cron', null, true, 'Paused: skipped');
@@ -202,14 +239,16 @@ async function api(request, env, path) {
   const method = request.method;
 
   if (path === '/api/state' && method === 'GET') {
-    const [paused, spicy_pct, counts, runs] = await Promise.all([
+    const [paused, backlog, spicy_pct, counts, runs] = await Promise.all([
       getSetting(env, 'paused'),
+      getSetting(env, 'backlog'),
       getSetting(env, 'spicy_pct'),
       env.DB.prepare('SELECT status, COUNT(*) AS n FROM drafts GROUP BY status').all(),
       env.DB.prepare('SELECT * FROM runs ORDER BY id DESC LIMIT 1').all(),
     ]);
     return json({
       paused,
+      backlog,
       spicy_pct,
       next_lane: await nextLane(env, { advance: false }),
       counts: Object.fromEntries(counts.results.map((r) => [r.status, r.n])),
@@ -225,9 +264,18 @@ async function api(request, env, path) {
   if (path === '/api/pause' && method === 'POST') {
     const body = await readJson(request);
     if (typeof body.paused !== 'boolean') throw new HttpError('paused must be true or false');
+    const wasPaused = await getSetting(env, 'paused');
+    let backlog = await getSetting(env, 'backlog');
+    if (body.paused && !wasPaused) {
+      await setSetting(env, 'paused_at', nowIso());
+    } else if (!body.paused && wasPaused) {
+      backlog = Math.min(48, backlog + missedSlots(env, await getSetting(env, 'paused_at'), new Date()));
+      await setSetting(env, 'backlog', backlog);
+    }
     await setSetting(env, 'paused', body.paused);
-    await logRun(env, 'manual', null, true, body.paused ? 'Master switch: PAUSED' : 'Master switch: RESUMED');
-    return json({ paused: body.paused });
+    const note = !body.paused && backlog ? ` (${backlog} missed drafts to write)` : '';
+    await logRun(env, 'manual', null, true, body.paused ? 'Master switch: PAUSED' : `Master switch: RESUMED${note}`);
+    return json({ paused: body.paused, backlog });
   }
 
   if (path === '/api/drafts' && method === 'GET') {

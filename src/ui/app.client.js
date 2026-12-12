@@ -103,6 +103,7 @@
     if (s.mock) parts.push('TEST MODE (mock AI)');
     if (s.paused) parts.push('Paused: no drafts until you resume');
     else parts.push('Next draft ' + nextSlot(s.window) + ' IST · ' + s.next_lane);
+    if (!s.paused && s.backlog) parts.push('Catching up: ' + s.backlog + ' missed draft' + (s.backlog === 1 ? '' : 's') + ' left');
     if (!s.mock && !s.keys.groq) parts.push('⚠ Groq key missing');
     if (!s.mock && !s.keys.openrouter) parts.push('⚠ OpenRouter key missing');
     if (s.last_run && !s.last_run.ok) parts.push('⚠ Last run failed (see Activity)');
@@ -116,8 +117,9 @@
     if (goingTo && !confirm('Pause everything?\n\nNo AI drafts will be written, and approving or posting is locked until you resume.')) return;
     b.disabled = true;
     api('/api/pause', 'POST', { paused: goingTo })
-      .then(function () {
-        toast(goingTo ? 'Paused. Everything stopped.' : 'Resumed.');
+      .then(function (r) {
+        var missed = r.backlog ? ' Writing ' + r.backlog + ' missed draft' + (r.backlog === 1 ? '' : 's') + ', about one a minute.' : '';
+        toast(goingTo ? 'Paused. Everything stopped.' : 'Resumed.' + missed);
         return loadState();
       })
       .catch(function (e) { toast(e.message, true); })

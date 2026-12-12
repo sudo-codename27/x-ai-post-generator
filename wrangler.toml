@@ -5,10 +5,11 @@ workers_dev = true
 # Preview URLs are off so there is no second, unprotected address for the app.
 preview_urls = false
 
-# Every :00 and :30 from 04:00 to 18:30 UTC (09:30–00:00 IST).
-# The code keeps only 10:00–23:30 IST, so 28 runs a day.
+# Every minute from 04:00 to 18:59 UTC (09:30–00:29 IST).
+# Drafts are written at :00 and :30 from 10:00 to 23:30 IST (28 a day). The
+# minutes in between only write drafts missed during a pause.
 [triggers]
-crons = ["0,30 4-18 * * *"]
+crons = ["* 4-18 * * *"]
 
 [[d1_databases]]
 binding = "DB"

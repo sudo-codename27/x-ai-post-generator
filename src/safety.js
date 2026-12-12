@@ -17,6 +17,8 @@ function escapeRe(s) {
 // script, so "art" doesn't match "start".
 const WORD = '[\\p{L}\\p{M}\\p{N}_]';
 
+// The plain substring checks in findNever skip building a pattern for words that
+// can't match: Cloudflare's free plan allows very little processing time per run.
 function hasWords(text, term) {
   const body = term.split(/\s+/).map(escapeRe).join('\\s+');
   return new RegExp(`(?<!${WORD})${body}(?:s|es)?(?!${WORD})`, 'iu').test(text);
@@ -31,12 +33,20 @@ function hasTag(tag, term) {
   return hasWords(split, term) || hasWords(bare, joined) || (joined.length >= 5 && bare.toLowerCase().includes(joined));
 }
 
+const squash = (s) => s.replace(/[\s_]+/g, '').toLowerCase();
+
 /** The first never-list entry that the text (or a hashtag in it) matches, if any. */
 export function findNever(text, never = []) {
-  const tags = String(text).match(/#[\p{L}\p{M}\p{N}_]+/gu) || [];
+  const str = String(text);
+  const squashed = squash(str);
+  let tags; // only looked for once a term appears somewhere in the text
   return never
     .map((w) => String(w).trim().replace(/^#+/, ''))
-    .find((term) => term && (hasWords(String(text), term) || tags.some((t) => hasTag(t, term))));
+    .find((term) => {
+      if (!term || !squashed.includes(squash(term))) return false;
+      tags ??= str.match(/#[\p{L}\p{M}\p{N}_]+/gu) || [];
+      return hasWords(str, term) || tags.some((t) => hasTag(t, term));
+    });
 }
 
 /**
