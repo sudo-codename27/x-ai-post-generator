@@ -61,13 +61,16 @@
         cropState.opts = opts; cropState.img = img;
         $('#cropTitle').textContent = opts.type === 'wallpaper' ? 'Crop wallpaper' : 'Crop cover photo';
         $('#cropHint').textContent = 'Drag to reposition · ' + (opts.type === 'wallpaper' ? '720×1280 px portrait' : '800×250 px banner');
-        $('#cropBox').style.aspectRatio = opts.outW <= opts.outH ? '' : (opts.outW + '/' + opts.outH);
+        // Same shape as the saved image; narrowed so tall crops fit on screen
+        var cb = $('#cropBox');
+        cb.style.aspectRatio = opts.outW + '/' + opts.outH;
+        cb.style.width = 'min(100%, ' + (60 * opts.outW / opts.outH) + 'vh)';
         opts.purge(); // purge old data before crop session
         $('#cropModal').classList.add('open');
         requestAnimationFrame(function () {
           var box = $('#cropBox');
           var bW = box.clientWidth || Math.min(window.innerWidth - 64, 588);
-          var bH = box.clientHeight || Math.min(Math.round(bW * opts.outH / opts.outW), 260);
+          var bH = bW * opts.outH / opts.outW; // exact ratio, so the saved image is never stretched
           var scale = Math.max(bW / img.width, bH / img.height);
           cropState.scale = scale; cropState.boxW = bW; cropState.boxH = bH;
           cropState.x = clamp((bW - img.width * scale) / 2, bW - img.width * scale, 0);
