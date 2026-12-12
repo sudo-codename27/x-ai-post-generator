@@ -100,7 +100,7 @@ Cloudflare moves menus around now and then. If a name differs, look for "Access"
 ### 10. Open it
 Go to your app's address, log in, and you're in. Add it to your phone's home screen for quick access.
 
-Then open the **Persona** tab and replace the starter samples with your real tweets, and add hashtags if you like. Better samples give better drafts.
+Then open **☰ → Persona** and replace the starter samples with your real tweets, and add hashtags if you like. Better samples give better drafts.
 
 ### 11. Keep your own copy private
 Once you fill in `wrangler.toml` (email, Access IDs, database ID), keep your copy in a **private** repository. `.gitignore` keeps `seed.sql` (your samples), `.dev.vars`, any `.env` file, `.wrangler/` and `node_modules` out of git. Your API keys are Cloudflare secrets and are never in the code.
@@ -117,8 +117,9 @@ Pushing to GitHub doesn't update the live app: run `npm run deploy` for that.
 | Fix a draft first | **Edit** → Save → Open in X |
 | Skip a draft | **Reject** (can be restored from "Blocked & rejected") |
 | Opened in X but didn't post | Posted → **Move back to queue** (before midnight) |
+| Go to another page | Tap **☰** under the cover photo → **Queue**, **Write**, **Posted**, **Blocked & rejected**, **Persona** or **Activity** |
 | Get a draft right now | Queue → **+ Draft** → **+ Normal** or **+ Spicy** |
-| Write your own tweet | **Write** tab → post now or save to the queue (shows as **USER**) |
+| Write your own tweet | ☰ → **Write** → post now or save to the queue (shows as **USER**) |
 | Delete one blocked or rejected draft | Blocked & rejected → **Delete** |
 | Empty the blocked and rejected list | Blocked & rejected → **Clear list** → confirm |
 | Steer the AI's themes | Persona → topics and hashtags (normal and spicy) → Save |
@@ -127,7 +128,7 @@ Pushing to GitHub doesn't update the live app: run `npm run deploy` for that.
 | Remove either image | Persona → **Remove** → save the persona |
 | Stop everything | Tap the **Live** switch → confirm → it turns red: **Pause** |
 | Change the mix | Persona → slider (0–100% spicy) → Save |
-| See what happened | **Activity** tab (every run, pause, midnight clear and error) |
+| See what happened | ☰ → **Activity** (every run, pause, midnight clear and error) |
 
 **Images:** files can be up to 10 MB. The cover is saved at 800×250 px and the wallpaper at 720×1280 px, and you get a warning if the original is small enough to look blurry. **Crop & save** stores the image straight away and deletes every older file of that type. **Remove** only hides the image: its file is deleted at your next upload.
 
@@ -161,7 +162,7 @@ Deleted tweets are gone for good. The midnight clear is skipped while the app is
 
 ## Troubleshooting
 
-Check the **Activity** tab first.
+Check **☰ → Activity** first.
 
 | Message | Fix |
 |---|---|
