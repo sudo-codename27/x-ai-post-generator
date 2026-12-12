@@ -81,6 +81,41 @@
   header.has-cover .top{background:linear-gradient(to top,rgba(11,13,16,.92) 0%,rgba(11,13,16,.55) 100%)}
   header.has-cover nav{background:rgba(11,13,16,.88);backdrop-filter:blur(6px)}
   body.has-wallpaper{background-size:cover;background-position:center top;background-attachment:fixed}
+  /* Glass look, only while a wallpaper is set. The backdrop is darkened and text colours are lighter, so text stays readable over bright photos. */
+  body.has-wallpaper{--muted:#c9d1d9;--ok:#56d364;--bad:#ff9a94;--spicy:#ff9fd2;--mine:#cdb2ff;--warn:#f0c14b;--line:rgba(255,255,255,.2);
+    --glass:rgba(15,18,23,.5);--glass-fx:blur(16px) saturate(170%) brightness(.45)}
+  body.has-wallpaper header,
+  body.has-wallpaper .card,
+  body.has-wallpaper .banner,
+  body.has-wallpaper .empty,
+  body.has-wallpaper section>.help,
+  body.has-wallpaper section>.row>.help,
+  body.has-wallpaper section>.row>button.b.sec,
+  body.has-wallpaper section>.row>button.b.spicy,
+  body.has-wallpaper section>.row>button.b.bad,
+  body.has-wallpaper #runsList:has(.log){background:var(--glass);-webkit-backdrop-filter:var(--glass-fx);backdrop-filter:var(--glass-fx)}
+  body.has-wallpaper .card,
+  body.has-wallpaper .empty,
+  body.has-wallpaper section>.help,
+  body.has-wallpaper #runsList:has(.log){border:1px solid var(--line);border-radius:12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 6px 20px rgba(0,0,0,.25)}
+  body.has-wallpaper section>.help{padding:10px 14px}
+  body.has-wallpaper section>.row>.help{padding:6px 12px;border:1px solid var(--line);border-radius:999px}
+  body.has-wallpaper #runsList:has(.log){padding:4px 14px;margin:12px 0}
+  body.has-wallpaper #runsList .log:last-child{border-bottom:none}
+  body.has-wallpaper header.has-cover .top,
+  body.has-wallpaper header.has-cover nav{background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+  /* Controls on a glass card: the card already blurs the photo, so these only need a tint */
+  body.has-wallpaper .card button.b.sec,
+  body.has-wallpaper .card button.b.bad,
+  body.has-wallpaper .card button.b.spicy,
+  body.has-wallpaper .card textarea,
+  body.has-wallpaper .card input:not([type=range]),
+  body.has-wallpaper .card .tagbox,
+  body.has-wallpaper .master{background:rgba(0,0,0,.3);-webkit-backdrop-filter:none;backdrop-filter:none}
+  body.has-wallpaper .card label.b.sec{background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font:inherit;font-weight:600}
+  body.has-wallpaper .card .tagbox input{background:none}
+  body.has-wallpaper button.b:not(.sec):not(.bad):not(.spicy){box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
+  body.has-wallpaper .lane.normal{color:#8fd0ff;border-color:#8fd0ff}
   .wall-preview{width:100%;height:160px;background:var(--panel2);border:2px dashed var(--line);border-radius:10px;object-fit:cover;display:block;cursor:pointer}
   .cover-wrap{margin:14px 0 4px}
   .cover-preview{width:100%;height:110px;background:var(--panel2);border:2px dashed var(--line);border-radius:10px;object-fit:cover;display:block;cursor:pointer}
