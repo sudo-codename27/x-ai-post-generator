@@ -117,7 +117,7 @@ Pushing to GitHub doesn't update the live app: run `npm run deploy` for that.
 | Fix a draft first | **Edit** → Save → Open in X |
 | Skip a draft | **Reject** (can be restored from "Blocked & rejected") |
 | Opened in X but didn't post | Posted → **Move back to queue** (before midnight) |
-| Get a draft right now | Queue → **+ Normal** or **+ Spicy** |
+| Get a draft right now | Queue → **+ Draft** → **+ Normal** or **+ Spicy** |
 | Write your own tweet | **Write** tab → post now or save to the queue (shows as **USER**) |
 | Delete one blocked or rejected draft | Blocked & rejected → **Delete** |
 | Empty the blocked and rejected list | Blocked & rejected → **Clear list** → confirm |
@@ -125,7 +125,7 @@ Pushing to GitHub doesn't update the live app: run `npm run deploy` for that.
 | Set a header banner | Persona → **Cover photo** → choose an image → drag to position → **Crop & save** |
 | Set a page background | Persona → **Wallpaper** → choose an image → drag to position → **Crop & save** |
 | Remove either image | Persona → **Remove** → save the persona |
-| Stop everything | Tap the **Running** switch → it turns red: **Paused** |
+| Stop everything | Tap the **Live** switch → confirm → it turns red: **Pause** |
 | Change the mix | Persona → slider (0–100% spicy) → Save |
 | See what happened | **Activity** tab (every run, pause, midnight clear and error) |
 
