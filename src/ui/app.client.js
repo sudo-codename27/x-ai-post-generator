@@ -6,7 +6,6 @@
   var state = { paused: false };
   var coverData = '';
   var cropState = { img: null, x: 0, y: 0, scale: 1, dragging: false, lastX: 0, lastY: 0, boxW: 0, boxH: 0, opts: null };
-  var cropPrev = '';
 
   function clamp(v, lo, hi) { return Math.min(Math.max(v, lo), hi); }
 
@@ -24,20 +23,23 @@
     }
   }
 
-  var wallpaperData = '';
-  function setWallpaper(dataUrl) {
-    wallpaperData = dataUrl || '';
-    var pre = $('#wallPreview');
-    if (wallpaperData) {
-      document.body.style.backgroundImage = 'url(' + wallpaperData + ')';
-      document.body.classList.add('has-wallpaper');
-      if (pre) { pre.src = wallpaperData; pre.style.borderStyle = 'solid'; }
-    } else {
-      document.body.style.backgroundImage = '';
-      document.body.classList.remove('has-wallpaper');
-      if (pre) { pre.src = ''; pre.style.borderStyle = 'dashed'; }
-    }
+  // Two wallpapers, one per kind of screen. If only one is set, it's used for both.
+  var wallpaperData = '', wallWideData = '';
+  var wideScreen = window.matchMedia('(min-width:640px)');
+  function paintWallpaper() {
+    var url = wideScreen.matches ? wallWideData || wallpaperData : wallpaperData || wallWideData;
+    $('#wall').style.backgroundImage = url ? 'url(' + url + ')' : '';
+    document.body.classList.toggle('has-wallpaper', !!url);
+    [['#wallPreview', wallpaperData], ['#wallWidePreview', wallWideData]].forEach(function (p) {
+      $(p[0]).src = p[1]; $(p[0]).style.borderStyle = p[1] ? 'solid' : 'dashed';
+    });
   }
+  function setWallpaper(phone, wide) { wallpaperData = phone || ''; wallWideData = wide || ''; paintWallpaper(); }
+  wideScreen.addEventListener('change', paintWallpaper);
+  // The wallpaper starts where the header ends
+  new ResizeObserver(function () {
+    document.body.style.setProperty('--head', $('header').offsetHeight + 'px');
+  }).observe($('header'));
 
   function moveCrop(dx, dy) {
     var s = cropState;
@@ -46,45 +48,61 @@
     $('#cropImg').style.transform = 'translate(' + s.x + 'px,' + s.y + 'px)';
   }
 
-  // opts: { outW, outH, minW, minH, purge, onConfirm }
+  // opts: { title, hint, button, outW, outH, minW, minH, shrink, save(blob), cancel() }
+  // save returns a promise; it gives 'next' when it has opened another crop.
   function openCrop(file, opts) {
-    if (file.size > 10 * 1024 * 1024) { toast('File too large — max 10 MB'); return; }
-    var reader = new FileReader();
-    reader.onload = function (ev) {
-      var img = new Image();
-      img.onload = function () {
-        var warn = $('#cropWarn');
-        if (img.width < opts.minW || img.height < opts.minH) {
-          warn.textContent = 'Image is smaller than ' + opts.minW + '\xd7' + opts.minH + ' px — it may appear blurry.';
-          warn.hidden = false;
-        } else { warn.hidden = true; }
-        cropState.opts = opts; cropState.img = img;
-        $('#cropTitle').textContent = opts.type === 'wallpaper' ? 'Crop wallpaper' : 'Crop cover photo';
-        $('#cropHint').textContent = 'Drag to reposition · ' + (opts.type === 'wallpaper' ? '720×1280 px portrait' : '800×250 px banner');
-        // Same shape as the saved image; narrowed so tall crops fit on screen
-        var cb = $('#cropBox');
-        cb.style.aspectRatio = opts.outW + '/' + opts.outH;
-        cb.style.width = 'min(100%, ' + (60 * opts.outW / opts.outH) + 'vh)';
-        opts.purge(); // purge old data before crop session
-        $('#cropModal').classList.add('open');
-        requestAnimationFrame(function () {
-          var box = $('#cropBox');
-          var bW = box.clientWidth || Math.min(window.innerWidth - 64, 588);
-          var bH = bW * opts.outH / opts.outW; // exact ratio, so the saved image is never stretched
-          var scale = Math.max(bW / img.width, bH / img.height);
-          cropState.scale = scale; cropState.boxW = bW; cropState.boxH = bH;
-          cropState.x = clamp((bW - img.width * scale) / 2, bW - img.width * scale, 0);
-          cropState.y = clamp((bH - img.height * scale) / 2, bH - img.height * scale, 0);
-          var ci = $('#cropImg');
-          ci.src = img.src;
-          ci.style.width = (img.width * scale) + 'px';
-          ci.style.height = (img.height * scale) + 'px';
-          ci.style.transform = 'translate(' + cropState.x + 'px,' + cropState.y + 'px)';
-        });
+    return new Promise(function (resolve) {
+      if (file.size > 10 * 1024 * 1024) { toast('File too large — max 10 MB'); return resolve(false); }
+      var reader = new FileReader();
+      reader.onload = function (ev) {
+        var img = new Image();
+        img.onerror = function () { toast('This file can\'t be opened as an image', true); resolve(false); };
+        img.onload = function () {
+          var warn = $('#cropWarn');
+          if (img.width < opts.minW || img.height < opts.minH) {
+            warn.textContent = 'Image is smaller than ' + opts.minW + '\xd7' + opts.minH + ' px — it may appear blurry.';
+            warn.hidden = false;
+          } else { warn.hidden = true; }
+          cropState.opts = opts; cropState.img = img; cropState.dragging = false;
+          $('#cropTitle').textContent = opts.title;
+          $('#cropHint').textContent = 'Drag to reposition · ' + opts.hint;
+          $('#cropConfirm').textContent = opts.button;
+          // Same shape as the saved image; narrowed so tall crops fit on screen
+          var cb = $('#cropBox');
+          cb.style.aspectRatio = opts.outW + '/' + opts.outH;
+          cb.style.width = 'min(100%, ' + (60 * opts.outW / opts.outH) + 'vh)';
+          $('#cropModal').classList.add('open');
+          requestAnimationFrame(function () {
+            var bW = cb.clientWidth || Math.min(window.innerWidth - 64, 588);
+            var bH = bW * opts.outH / opts.outW; // exact ratio, so the saved image is never stretched
+            var scale = Math.max(bW / img.width, bH / img.height);
+            cropState.scale = scale; cropState.boxW = bW; cropState.boxH = bH;
+            cropState.x = clamp((bW - img.width * scale) / 2, bW - img.width * scale, 0);
+            cropState.y = clamp((bH - img.height * scale) / 2, bH - img.height * scale, 0);
+            var ci = $('#cropImg');
+            ci.src = img.src;
+            ci.style.width = (img.width * scale) + 'px';
+            ci.style.height = (img.height * scale) + 'px';
+            ci.style.transform = 'translate(' + cropState.x + 'px,' + cropState.y + 'px)';
+            resolve(true);
+          });
+        };
+        img.src = ev.target.result;
       };
-      img.src = ev.target.result;
-    };
-    reader.readAsDataURL(file);
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function uploadImage(type, blob) {
+    return fetch('/api/upload-image?type=' + type, { method: 'PUT', body: blob, headers: { 'Content-Type': 'image/jpeg' } })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function (r) { return r.url; });
+  }
+  // The server takes up to 600 KB, so a very detailed photo gets a little more compression.
+  function toJpeg(canvas, quality) {
+    return new Promise(function (resolve) { canvas.toBlob(resolve, 'image/jpeg', quality); }).then(function (blob) {
+      return blob.size > 590000 && quality > 0.4 ? toJpeg(canvas, quality - 0.1) : blob;
+    });
   }
 
   // drag — mouse
@@ -110,24 +128,20 @@
 
   $('#cropConfirm').addEventListener('click', function () {
     var s = cropState, o = s.opts, c = document.createElement('canvas');
-    c.width = o.outW; c.height = o.outH;
-    c.getContext('2d').drawImage(s.img, -s.x / s.scale, -s.y / s.scale, s.boxW / s.scale, s.boxH / s.scale, 0, 0, o.outW, o.outH);
-    var btn = this; btn.disabled = true; btn.textContent = 'Uploading…';
-    c.toBlob(function (blob) {
-      fetch('/api/upload-image?type=' + o.type, { method: 'PUT', body: blob, headers: { 'Content-Type': 'image/jpeg' } })
-        .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
-        .then(function (r) {
-          o.onConfirm(r.url);
-          cropPrev = '';
-          $('#cropModal').classList.remove('open');
-        })
-        .catch(function () { toast('Upload failed — try again'); o.onCancel(cropPrev); cropPrev = ''; $('#cropModal').classList.remove('open'); })
-        .finally(function () { btn.disabled = false; btn.textContent = 'Crop & save'; });
-    }, 'image/jpeg', 0.85);
+    var srcW = s.boxW / s.scale, srcH = s.boxH / s.scale;
+    // shrink: don't blow a small photo up, the browser does that just as well
+    c.width = o.shrink ? Math.max(1, Math.round(Math.min(o.outW, srcW))) : o.outW;
+    c.height = Math.max(1, Math.round(c.width * o.outH / o.outW));
+    c.getContext('2d').drawImage(s.img, -s.x / s.scale, -s.y / s.scale, srcW, srcH, 0, 0, c.width, c.height);
+    var btn = this, cancelBtn = $('#cropCancel');
+    btn.disabled = cancelBtn.disabled = true; btn.textContent = 'Saving…';
+    toJpeg(c, 0.85).then(o.save)
+      .then(function (r) { if (r !== 'next') $('#cropModal').classList.remove('open'); })
+      .catch(function () { toast('Upload failed — try again'); o.cancel(); $('#cropModal').classList.remove('open'); })
+      .finally(function () { btn.disabled = cancelBtn.disabled = false; btn.textContent = s.opts.button; });
   });
   $('#cropCancel').addEventListener('click', function () {
-    if (cropState.opts) cropState.opts.onCancel(cropPrev);
-    cropPrev = '';
+    if (cropState.opts) cropState.opts.cancel();
     $('#cropModal').classList.remove('open');
   });
 
@@ -584,32 +598,52 @@
 
   $('#coverFile').addEventListener('change', function () {
     var f = this.files[0]; if (!f) return;
-    cropPrev = coverData;
-    openCrop(f, { type: 'cover', outW: 800, outH: 250, minW: 800, minH: 250,
-      purge: function () { setCover(''); },
-      onConfirm: function (d) { setCover(d); },
-      onCancel: function (prev) { setCover(prev); } });
+    openCrop(f, { title: 'Crop cover photo', hint: '800×250 px banner', button: 'Crop & save',
+      outW: 800, outH: 250, minW: 800, minH: 250,
+      save: function (blob) { return uploadImage('cover', blob).then(setCover); },
+      cancel: function () {} });
     this.value = '';
   });
   $('#coverPreview').addEventListener('click', function () { $('#coverFile').click(); });
   $('#removeCover').addEventListener('click', function () { setCover(''); });
 
+  // One photo, cropped twice: for phones, then for computers. Nothing is saved until
+  // both are done. This device's crop has the exact shape of the space below the
+  // header; the other one uses a typical shape.
   $('#wallFile').addEventListener('change', function () {
     var f = this.files[0]; if (!f) return;
-    cropPrev = wallpaperData;
-    openCrop(f, { type: 'wallpaper', outW: 720, outH: 1280, minW: 540, minH: 960,
-      purge: function () { setWallpaper(''); },
-      onConfirm: function (d) { setWallpaper(d); },
-      onCancel: function (prev) { setWallpaper(prev); } });
     this.value = '';
+    var area = $('#wall'), here = { w: area.clientWidth, h: area.clientHeight };
+    var tall = wideScreen.matches ? { w: 390, h: 585 } : here;
+    var wide = wideScreen.matches ? here : { w: 1440, h: 480 };
+    function shape(s, outW, minW) {
+      return { outW: outW, outH: Math.round(outW * s.h / s.w), minW: minW, minH: Math.round(minW * s.h / s.w), shrink: true };
+    }
+    var phoneBlob, nothing = function () {};
+    openCrop(f, Object.assign(shape(tall, 1080, 540), {
+      title: 'Wallpaper for phones (1 of 2)', hint: 'the space below the menu bar on a phone', button: 'Next', cancel: nothing,
+      save: function (blob) {
+        phoneBlob = blob;
+        return openCrop(f, Object.assign(shape(wide, 1920, 1000), {
+          title: 'Wallpaper for computers (2 of 2)', hint: 'the space below the menu bar on a computer', button: 'Crop & save', cancel: nothing,
+          save: function (wideBlob) {
+            return uploadImage('wallpaper', phoneBlob).then(function (p) {
+              setWallpaper(p, wallWideData);
+              return uploadImage('wallpaper_wide', wideBlob).then(function (w) { setWallpaper(p, w); });
+            });
+          },
+        })).then(function () { return 'next'; });
+      },
+    }));
   });
   $('#wallPreview').addEventListener('click', function () { $('#wallFile').click(); });
+  $('#wallWidePreview').addEventListener('click', function () { $('#wallFile').click(); });
   $('#removeWall').addEventListener('click', function () { setWallpaper(''); });
 
   loaders.persona = function () {
     return api('/api/settings').then(function (s) {
       setCover(s.persona.cover || '');
-      setWallpaper(s.persona.wallpaper || '');
+      setWallpaper(s.persona.wallpaper, s.persona.wallpaper_wide);
       $('#p_about').value = s.persona.about || '';
       $('#p_voice').value = s.persona.voice || '';
       $('#p_topics').value = (s.persona.topics || []).join(', ');
@@ -636,6 +670,7 @@
           hashtags: { normal: readTags($('#h_normal')), spicy: readTags($('#h_spicy')) },
           cover: coverData.startsWith('/images/') ? coverData : '',
           wallpaper: wallpaperData.startsWith('/images/') ? wallpaperData : '',
+          wallpaper_wide: wallWideData.startsWith('/images/') ? wallWideData : '',
         },
         samples: { normal: readSamples('normal'), spicy: readSamples('spicy') },
         spicy_pct: +$('#mix').value,
@@ -644,7 +679,7 @@
   });
 
   // ---------- start ----------
-  api('/api/settings').then(function (s) { setCover(s.persona.cover || ''); setWallpaper(s.persona.wallpaper || ''); });
+  api('/api/settings').then(function (s) { setCover(s.persona.cover || ''); setWallpaper(s.persona.wallpaper, s.persona.wallpaper_wide); });
   loadState().then(loaders.queue);
   setInterval(loadState, 60000);
   document.addEventListener('visibilitychange', function () {
