@@ -389,7 +389,7 @@ async function api(request, env, path) {
 
   // Upload cover or wallpaper image to R2, purging the old one
   if (path === '/api/upload-image' && method === 'PUT') {
-    const type = url.searchParams.get('type');
+    const type = new URL(request.url).searchParams.get('type');
     if (!['cover', 'wallpaper'].includes(type)) throw new HttpError('type must be cover or wallpaper', 400);
     const buf = await request.arrayBuffer();
     if (buf.byteLength > 600000) throw new HttpError('Image too large (max 600 KB after crop)', 413);
@@ -400,10 +400,13 @@ async function api(request, env, path) {
       const oldKey = oldUrl.slice(8).split('?')[0];
       if (oldKey) await env.IMAGES.delete(oldKey);
     }
-    // Store new image with unique key
+    // Store new image with unique key and persist URL immediately so next upload can purge it
     const key = `${type}-${Date.now()}.jpg`;
+    const newUrl = `/images/${key}`;
     await env.IMAGES.put(key, buf, { httpMetadata: { contentType: 'image/jpeg' } });
-    return json({ url: `/images/${key}` });
+    persona[type] = newUrl;
+    await setSetting(env, 'persona', persona);
+    return json({ url: newUrl });
   }
 
   // Settings: editable while paused (configuration, not operation)
@@ -488,12 +491,22 @@ export default {
       });
     }
 
+    if (url.pathname.startsWith('/images/')) {
+      try {
+        return await api(request, env, url.pathname);
+      } catch (e) {
+        return fail(e.message, e instanceof HttpError ? e.status : 500);
+      }
+    }
+
     if (url.pathname.startsWith('/api/')) {
-      // CSRF guard: state-changing requests must be same-origin JSON.
+      // CSRF guard: state-changing requests must be same-origin.
       if (request.method !== 'GET') {
         const origin = request.headers.get('Origin');
         if (origin && origin !== url.origin) return fail('Cross-origin request refused', 403);
-        if (!(request.headers.get('Content-Type') || '').includes('application/json')) {
+        const ct = request.headers.get('Content-Type') || '';
+        const isImageUpload = url.pathname === '/api/upload-image' && ct.startsWith('image/');
+        if (!isImageUpload && !ct.includes('application/json')) {
           return fail('Content-Type must be application/json', 415);
         }
       }
