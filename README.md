@@ -10,7 +10,8 @@ An AI agent that drafts X (Twitter) posts in your own voice, on Cloudflare's fre
 - Drafts are **normal** (Groq, GPT-OSS 120B, free) or **spicy** (OpenRouter, Venice Uncensored, a few cents a month). The Persona tab's slider sets the mix (50/50 by default).
 - Drafts are based on your **persona**, your **sample tweets**, your **topics** and your **hashtags** (one list for normal, one for spicy). Hashtags are only inspiration and are never added to the tweet. If a hashtag list is empty, the AI still drafts.
 - **Automatic clean-up** of AI text: em dashes become commas, 'single quotes' become "double quotes", and labels like `dark humor:` at the start of a tweet are removed.
-- You **approve** each draft with **Open in X**, which opens X's post box (or the X app on Android) with the text filled in. You press Post. Nothing ever posts by itself, and the paid X API isn't used.
+- Tweets stay within X's **280 characters**: an AI draft that comes out longer is rewritten or trimmed, and you get a warning when your own tweet reaches the limit.
+- You **approve** each draft with the **X** button, which opens X's post box (or the X app on Android) with the text filled in. You press Post. Nothing ever posts by itself, and the paid X API isn't used.
 - **Write** your own tweets (labelled **USER**), then post them now or save them to the queue.
 - **Midnight clear** (12:00 am IST): AI drafts in the queue and everything in Posted are deleted. Your own **USER** tweets in the queue are kept. Skipped while paused.
 - **Master pause** (the switch at the top) stops everything: no AI drafts, no AI calls, no midnight clear, and approving, posting and deleting are locked. Your queue is kept. Persona settings can still be edited while paused. When you resume, the drafts missed **today** are written too, about one a minute.
@@ -113,8 +114,8 @@ Pushing to GitHub doesn't update the live app: run `npm run deploy` for that.
 
 | You want to… | Do this |
 |---|---|
-| Post a draft | Queue → **Open in X** → press Post in X |
-| Fix a draft first | **Edit** → Save → Open in X |
+| Post a draft | Queue → **X** → press Post in X |
+| Fix a draft first | **Edit** → Save → **X** |
 | Skip a draft | **Reject** (can be restored from "Blocked & rejected") |
 | Opened in X but didn't post | Posted → **Move back to queue** (before midnight) |
 | Go to another page | Tap **☰** under the cover photo → **Queue**, **Write**, **Posted**, **Blocked & rejected**, **Persona** or **Activity** |
@@ -124,13 +125,13 @@ Pushing to GitHub doesn't update the live app: run `npm run deploy` for that.
 | Empty the blocked and rejected list | Blocked & rejected → **Clear list** → confirm |
 | Steer the AI's themes | Persona → topics and hashtags (normal and spicy) → Save |
 | Set a header banner | Persona → **Cover photo** → choose an image → drag to position → **Crop & save** |
-| Set a page background | Persona → **Wallpaper** → choose an image → drag to position → **Crop & save** |
+| Set a page background | Persona → **Wallpaper** → choose an image → position it for phones → **Next** → position it for computers → **Crop & save** |
 | Remove either image | Persona → **Remove** → save the persona |
 | Stop everything | Tap the **Live** switch → confirm → it turns red: **Pause** |
 | Change the mix | Persona → slider (0–100% spicy) → Save |
 | See what happened | ☰ → **Activity** (every run, pause, midnight clear and error) |
 
-**Images:** files can be up to 10 MB. The cover is saved at 800×250 px and the wallpaper at 720×1280 px, and you get a warning if the original is small enough to look blurry. **Crop & save** stores the image straight away and deletes every older file of that type. **Remove** only hides the image: its file is deleted at your next upload.
+**Images:** files can be up to 10 MB. The cover is saved at 800×250 px. The wallpaper fills the space below the menu bar and is saved twice: up to 1080 px wide for phones and up to 1920 px wide for computers. The crop for the device you're on has the exact shape of that space. You get a warning if the original is small enough to look blurry. **Crop & save** stores the image straight away and deletes every older file of that type. **Remove** only hides the image: its file is deleted at your next upload.
 
 **What gets deleted, and when:**
 
