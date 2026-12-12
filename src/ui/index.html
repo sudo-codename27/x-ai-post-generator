@@ -43,6 +43,15 @@
   button.b:disabled,body.paused button.op{opacity:.35;cursor:not-allowed;pointer-events:none}
   textarea,input{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit}
   textarea{resize:vertical;min-height:100px}
+  .clearTags{margin-top:6px;padding:4px 14px!important;font-size:13px!important}
+  .tagbox{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;cursor:text}
+  .tagbox:focus-within{border-color:var(--accent)}
+  .tagbox input{flex:1;width:auto;min-width:8ch;background:none;border:none;outline:none;padding:2px}
+  /* The side padding leaves room for the ×, so chips don't shift when it appears. */
+  .tag{position:relative;background:var(--line);border-radius:6px;padding:2px 20px;max-width:100%;overflow-wrap:anywhere;cursor:pointer;outline:none}
+  .tag button{position:absolute;top:0;bottom:0;right:0;width:20px;padding:0;border:none;background:none;color:var(--bad);font:700 16px/1 system-ui,sans-serif;cursor:pointer;visibility:hidden}
+  .tag:focus-within button{visibility:visible}
+  @media (hover:hover){.tag:hover button{visibility:visible}}
   body.paused #compose textarea{opacity:.5}
   label{display:block;font-size:13px;color:var(--muted);margin:14px 0 4px}
   .count{margin-left:auto;font-size:13px;color:var(--muted)} .count.over{color:var(--bad)}
@@ -107,8 +116,8 @@
       <label for="p_topics">Topics for normal tweets (comma separated)</label><input id="p_topics">
       <label for="p_never">Never write about (comma separated; AI drafts with these words are blocked)</label><input id="p_never">
       <label for="p_language">Language</label><input id="p_language">
-      <label for="h_normal">Hashtags for normal tweets (comma separated; inspiration only, never added to the tweet)</label><input id="h_normal">
-      <label for="h_spicy">Hashtags for spicy tweets (comma separated; inspiration only, never added to the tweet)</label><input id="h_spicy">
+      <label for="h_normal">Hashtags for normal tweets (separated by spaces; inspiration only, never added to the tweet)</label><div class="tagbox"><input id="h_normal" autocomplete="off" autocapitalize="none" enterkeyhint="done"></div><button type="button" class="b sec clearTags" data-for="h_normal">Clear all</button>
+      <label for="h_spicy">Hashtags for spicy tweets (separated by spaces; inspiration only, never added to the tweet)</label><div class="tagbox"><input id="h_spicy" autocomplete="off" autocapitalize="none" enterkeyhint="done"></div><button type="button" class="b sec clearTags" data-for="h_spicy">Clear all</button>
       <p class="help">Each draft is based on a topic, a hashtag, or just your samples and persona, picked at random. Empty boxes are fine.</p>
     </div>
     <div class="card">

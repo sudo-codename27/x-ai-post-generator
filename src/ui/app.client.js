@@ -245,6 +245,63 @@
   });
 
   // ---------- persona ----------
+  // Hashtags: a space, comma or Enter turns what you typed into a chip, and
+  // pasted words all become chips. The # is added if it's missing.
+  // Touching or hovering a chip shows the × that removes it.
+  var MAX_TAGS = 50; // same limit as the server
+  function tagTexts(input) {
+    return Array.prototype.map.call(input.parentNode.querySelectorAll('.tag'), function (t) { return t.firstChild.textContent; });
+  }
+  function addTag(input, word) {
+    var have = tagTexts(input);
+    var text = ('#' + word).slice(0, 60);
+    if (have.some(function (t) { return t.toLowerCase() === text.toLowerCase(); })) return;
+    if (have.length >= MAX_TAGS) return toast('Up to ' + MAX_TAGS + ' hashtags per box', true);
+    var chip = el('span', { cls: 'tag', tabindex: '0' }, [text]);
+    // preventDefault keeps the chip focused, so the × doesn't vanish before the click lands.
+    var keep = function (e) { e.preventDefault(); };
+    chip.appendChild(el('button', { type: 'button', 'aria-label': 'Remove ' + text, text: '×', on: {
+      pointerdown: keep, mousedown: keep, click: function () { chip.remove(); },
+    } }));
+    input.parentNode.insertBefore(chip, input);
+  }
+  // Turns the typed text into chips. keepLast leaves the unfinished word in the input.
+  function commitTags(input, keepLast, text) {
+    var parts = (text === undefined ? input.value : text).split(/[\s,]+/);
+    var rest = keepLast ? parts.pop() : '';
+    parts.join('#').split('#').filter(Boolean).forEach(function (t) { addTag(input, t); });
+    input.value = rest;
+  }
+  function fillTags(input, list) {
+    Array.prototype.forEach.call(input.parentNode.querySelectorAll('.tag'), function (t) { t.remove(); });
+    input.value = '';
+    (list || []).join(' ').split(/[\s,#]+/).filter(Boolean).forEach(function (t) { addTag(input, t); });
+  }
+  function readTags(input) { commitTags(input); return tagTexts(input); }
+  Array.prototype.forEach.call(document.querySelectorAll('.tagbox'), function (box) {
+    var input = box.querySelector('input');
+    // Phone keyboards don't report which key was pressed, so watch the text itself.
+    input.addEventListener('input', function () { commitTags(input, true); });
+    // Read the clipboard directly: a one-line input would mangle pasted line breaks.
+    input.addEventListener('paste', function (e) {
+      e.preventDefault();
+      // Joined here, not in input.value, which would drop the line breaks.
+      commitTags(input, false, input.value + ' ' + e.clipboardData.getData('text'));
+    });
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); commitTags(input); }
+    });
+    input.addEventListener('blur', function () { commitTags(input); });
+    box.addEventListener('click', function (e) { if (e.target === box) input.focus(); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.clearTags'), function (b) {
+    b.addEventListener('click', function () {
+      var input = document.getElementById(b.dataset.for);
+      if (!tagTexts(input).length && !input.value) return;
+      if (window.confirm('Remove all hashtags from this box?')) fillTags(input, []);
+    });
+  });
+
   loaders.persona = function () {
     return api('/api/settings').then(function (s) {
       $('#p_about').value = s.persona.about || '';
@@ -253,8 +310,8 @@
       $('#p_never').value = (s.persona.never || []).join(', ');
       $('#p_language').value = s.persona.language || 'English';
       var tags = s.persona.hashtags || {};
-      $('#h_normal').value = (tags.normal || []).join(', ');
-      $('#h_spicy').value = (tags.spicy || []).join(', ');
+      fillTags($('#h_normal'), tags.normal);
+      fillTags($('#h_spicy'), tags.spicy);
       $('#s_normal').value = (s.samples.normal || []).join('\n');
       $('#s_spicy').value = (s.samples.spicy || []).join('\n');
       $('#mix').value = s.spicy_pct;
@@ -269,7 +326,7 @@
         persona: {
           about: $('#p_about').value, voice: $('#p_voice').value, language: $('#p_language').value,
           topics: commas($('#p_topics').value), never: commas($('#p_never').value),
-          hashtags: { normal: commas($('#h_normal').value), spicy: commas($('#h_spicy').value) },
+          hashtags: { normal: readTags($('#h_normal')), spicy: readTags($('#h_spicy')) },
         },
         samples: { normal: lines($('#s_normal').value), spicy: lines($('#s_spicy').value) },
         spicy_pct: +$('#mix').value,
