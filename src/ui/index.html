@@ -98,8 +98,6 @@
   body.has-wallpaper #runsList:has(.log){border:1px solid var(--line);border-radius:12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 6px 20px rgba(0,0,0,.25)}
   body.has-wallpaper section>.help{padding:10px 14px}
   body.has-wallpaper section>.row>.help{padding:6px 12px;border:1px solid var(--line);border-radius:999px}
-  body.has-wallpaper #queue>.row{display:grid;grid-template-columns:repeat(3,1fr);max-width:420px}
-  body.has-wallpaper #queue>.row>*{padding:8px 4px;font-size:14px;line-height:1.5;text-align:center;white-space:nowrap}
   body.has-wallpaper #runsList:has(.log){padding:4px 14px;margin:12px 0}
   body.has-wallpaper #runsList .log:last-child{border-bottom:none}
   /* Controls on a glass card: the card already blurs the photo, so these only need a tint */
@@ -115,6 +113,10 @@
   body.has-wallpaper button.b:not(.sec):not(.bad):not(.spicy){box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
   body.has-wallpaper .lane.normal{color:#8fd0ff;border-color:#8fd0ff}
   .wall-preview{width:100%;height:160px;background:var(--panel2);border:2px dashed var(--line);border-radius:10px;object-fit:cover;display:block;cursor:pointer}
+  /* Queue: the top row and each draft's buttons are three equal, bold columns */
+  #queue>.row,#queueList .card>.row:last-child{display:grid;align-items:stretch;grid-template-columns:repeat(3,1fr);max-width:420px}
+  #queue>.row>*,#queueList .card>.row:last-child>button.b{padding:8px 4px;font-size:14px;font-weight:700;line-height:1.5;text-align:center;white-space:nowrap}
+  #queue>.row>.help{color:var(--text)}
   .cover-wrap{margin:14px 0 4px}
   .cover-preview{width:100%;aspect-ratio:800/250;background:var(--panel2);border:2px dashed var(--line);border-radius:10px;object-fit:cover;display:block;cursor:pointer}
   .cover-actions{display:flex;gap:8px;margin-top:8px}
@@ -151,7 +153,7 @@
 
   <section id="queue" class="active">
     <div class="row">
-      <span class="help">Draft one now:</span>
+      <span class="help">+ Draft</span>
       <button class="b sec op" id="genNormal">+ Normal</button>
       <button class="b spicy op" id="genSpicy">+ Spicy</button>
     </div>
