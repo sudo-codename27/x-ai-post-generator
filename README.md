@@ -129,7 +129,7 @@ Pushing to GitHub doesn't update the live app: run `npm run deploy` for that.
 | Change the mix | Persona → slider (0–100% spicy) → Save |
 | See what happened | **Activity** tab (every run, pause, midnight clear and error) |
 
-**Images:** files can be up to 10 MB. The cover is saved at 800×250 px and the wallpaper at 720×1280 px, and you get a warning if the original is small enough to look blurry. **Crop & save** stores the image straight away and deletes the one it replaces.
+**Images:** files can be up to 10 MB. The cover is saved at 800×250 px and the wallpaper at 720×1280 px, and you get a warning if the original is small enough to look blurry. **Crop & save** stores the image straight away and deletes every older file of that type. **Remove** only hides the image: its file is deleted at your next upload.
 
 **What gets deleted, and when:**
 

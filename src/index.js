@@ -393,19 +393,16 @@ async function api(request, env, path) {
     if (!['cover', 'wallpaper'].includes(type)) throw new HttpError('type must be cover or wallpaper', 400);
     const buf = await request.arrayBuffer();
     if (buf.byteLength > 600000) throw new HttpError('Image too large (max 600 KB after crop)', 413);
-    // Purge old image from R2
-    const persona = await getSetting(env, 'persona');
-    const oldUrl = type === 'cover' ? persona.cover : persona.wallpaper;
-    if (oldUrl && oldUrl.startsWith('/images/')) {
-      const oldKey = oldUrl.slice(8).split('?')[0];
-      if (oldKey) await env.IMAGES.delete(oldKey);
-    }
-    // Store new image with unique key and persist URL immediately so next upload can purge it
     const key = `${type}-${Date.now()}.jpg`;
     const newUrl = `/images/${key}`;
     await env.IMAGES.put(key, buf, { httpMetadata: { contentType: 'image/jpeg' } });
+    const persona = await getSetting(env, 'persona');
     persona[type] = newUrl;
     await setSetting(env, 'persona', persona);
+    // Purge by prefix, not by the saved URL: Remove clears the URL but leaves the file.
+    const { objects } = await env.IMAGES.list({ prefix: `${type}-` });
+    const old = objects.map((o) => o.key).filter((k) => k !== key);
+    if (old.length) await env.IMAGES.delete(old);
     return json({ url: newUrl });
   }
 
