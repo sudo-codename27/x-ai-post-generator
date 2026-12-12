@@ -53,6 +53,16 @@
   function lines(s) { return s.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); }
   function commas(s) { return s.split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
 
+  // Two sample tweets are the same if only capitals or spacing differ.
+  function sampleKey(t) { return t.trim().replace(/\s+/g, ' ').toLowerCase(); }
+  // Removes repeated lines from a sample box (the first one stays). Returns how many.
+  function dropDuplicates(box) {
+    var seen = new Set(), all = lines(box.value);
+    var kept = all.filter(function (t) { var k = sampleKey(t); if (seen.has(k)) return false; seen.add(k); return true; });
+    if (kept.length < all.length) box.value = kept.join('\n');
+    return all.length - kept.length;
+  }
+
   // ---------- tabs ----------
   var loaders = {};
   document.querySelectorAll('#tabs button').forEach(function (b) {
@@ -254,7 +264,10 @@
   }
   function addTag(input, word) {
     var have = tagTexts(input);
-    var text = ('#' + word).slice(0, 60);
+    // X allows only letters, numbers and _ in a hashtag, with at least one letter.
+    var clean = word.replace(/[^\p{L}\p{M}\p{N}_]/gu, '');
+    if (!/\p{L}/u.test(clean)) return toast('Skipped "' + word + '": a hashtag needs a letter', true);
+    var text = ('#' + clean).slice(0, 60);
     if (have.some(function (t) { return t.toLowerCase() === text.toLowerCase(); })) return;
     if (have.length >= MAX_TAGS) return toast('Up to ' + MAX_TAGS + ' hashtags per box', true);
     var chip = el('span', { cls: 'tag', tabindex: '0' }, [text]);
@@ -322,6 +335,8 @@
   $('#saveSettings').addEventListener('click', function () {
     var b = this;
     busy(b, function () {
+      var removed = dropDuplicates($('#s_normal')) + dropDuplicates($('#s_spicy'));
+      var note = removed ? ' (duplicate removed)' : '';
       return api('/api/settings', 'PUT', {
         persona: {
           about: $('#p_about').value, voice: $('#p_voice').value, language: $('#p_language').value,
@@ -330,7 +345,7 @@
         },
         samples: { normal: lines($('#s_normal').value), spicy: lines($('#s_spicy').value) },
         spicy_pct: +$('#mix').value,
-      }).then(function () { toast('Persona saved'); loadState(); });
+      }).then(function () { toast('Persona saved' + note); loadState(); });
     });
   });
 
