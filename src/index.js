@@ -376,6 +376,36 @@ async function api(request, env, path) {
     }
   }
 
+  // Serve images from R2
+  if (path.startsWith('/images/') && method === 'GET') {
+    const key = path.slice(8);
+    if (!key || key.includes('/')) throw new HttpError('Not found', 404);
+    const obj = await env.IMAGES.get(key);
+    if (!obj) throw new HttpError('Not found', 404);
+    return new Response(obj.body, {
+      headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable' },
+    });
+  }
+
+  // Upload cover or wallpaper image to R2, purging the old one
+  if (path === '/api/upload-image' && method === 'PUT') {
+    const type = url.searchParams.get('type');
+    if (!['cover', 'wallpaper'].includes(type)) throw new HttpError('type must be cover or wallpaper', 400);
+    const buf = await request.arrayBuffer();
+    if (buf.byteLength > 600000) throw new HttpError('Image too large (max 600 KB after crop)', 413);
+    // Purge old image from R2
+    const persona = await getSetting(env, 'persona');
+    const oldUrl = type === 'cover' ? persona.cover : persona.wallpaper;
+    if (oldUrl && oldUrl.startsWith('/images/')) {
+      const oldKey = oldUrl.slice(8).split('?')[0];
+      if (oldKey) await env.IMAGES.delete(oldKey);
+    }
+    // Store new image with unique key
+    const key = `${type}-${Date.now()}.jpg`;
+    await env.IMAGES.put(key, buf, { httpMetadata: { contentType: 'image/jpeg' } });
+    return json({ url: `/images/${key}` });
+  }
+
   // Settings: editable while paused (configuration, not operation)
   if (path === '/api/settings' && method === 'GET') {
     const [persona, samples, spicy_pct] = await Promise.all([
@@ -389,7 +419,6 @@ async function api(request, env, path) {
     const body = await readJson(request);
     if (body.persona) {
       const p = body.persona;
-      const cover = String(p.cover || '');
       await setSetting(env, 'persona', {
         about: String(p.about || '').slice(0, 1000),
         voice: String(p.voice || '').slice(0, 1000),
@@ -401,10 +430,9 @@ async function api(request, env, path) {
           normal: cleanList(p.hashtags?.normal, 50).map((h) => h.slice(0, 60)),
           spicy: cleanList(p.hashtags?.spicy, 50).map((h) => h.slice(0, 60)),
         },
-        // base64 JPEG cover photo, capped at ~75 KB
-        cover: cover.startsWith('data:image/') ? cover.slice(0, 100000) : '',
-        // base64 JPEG wallpaper, capped at ~150 KB
-        wallpaper: (() => { const w = String(p.wallpaper || ''); return w.startsWith('data:image/') ? w.slice(0, 200000) : ''; })(),
+        // R2 image URLs (set by /api/upload-image, not by this endpoint directly)
+        cover: String(p.cover || '').startsWith('/images/') ? String(p.cover).slice(0, 200) : '',
+        wallpaper: String(p.wallpaper || '').startsWith('/images/') ? String(p.wallpaper).slice(0, 200) : '',
       });
     }
     if (body.samples) {

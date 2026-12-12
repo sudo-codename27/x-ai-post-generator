@@ -59,6 +59,8 @@
           warn.hidden = false;
         } else { warn.hidden = true; }
         cropState.opts = opts; cropState.img = img;
+        $('#cropTitle').textContent = opts.type === 'wallpaper' ? 'Crop wallpaper' : 'Crop cover photo';
+        $('#cropHint').textContent = 'Drag to reposition · ' + (opts.type === 'wallpaper' ? '720×1280 px portrait' : '800×250 px banner');
         $('#cropBox').style.aspectRatio = opts.outW <= opts.outH ? '' : (opts.outW + '/' + opts.outH);
         opts.purge(); // purge old data before crop session
         $('#cropModal').classList.add('open');
@@ -107,9 +109,18 @@
     var s = cropState, o = s.opts, c = document.createElement('canvas');
     c.width = o.outW; c.height = o.outH;
     c.getContext('2d').drawImage(s.img, -s.x / s.scale, -s.y / s.scale, s.boxW / s.scale, s.boxH / s.scale, 0, 0, o.outW, o.outH);
-    o.onConfirm(c.toDataURL('image/jpeg', 0.85));
-    cropPrev = '';
-    $('#cropModal').classList.remove('open');
+    var btn = this; btn.disabled = true; btn.textContent = 'Uploading…';
+    c.toBlob(function (blob) {
+      fetch('/api/upload-image?type=' + o.type, { method: 'PUT', body: blob, headers: { 'Content-Type': 'image/jpeg' } })
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+        .then(function (r) {
+          o.onConfirm(r.url);
+          cropPrev = '';
+          $('#cropModal').classList.remove('open');
+        })
+        .catch(function () { toast('Upload failed — try again'); o.onCancel(cropPrev); cropPrev = ''; $('#cropModal').classList.remove('open'); })
+        .finally(function () { btn.disabled = false; btn.textContent = 'Crop & save'; });
+    }, 'image/jpeg', 0.85);
   });
   $('#cropCancel').addEventListener('click', function () {
     if (cropState.opts) cropState.opts.onCancel(cropPrev);
@@ -519,7 +530,7 @@
   $('#coverFile').addEventListener('change', function () {
     var f = this.files[0]; if (!f) return;
     cropPrev = coverData;
-    openCrop(f, { outW: 800, outH: 250, minW: 800, minH: 250,
+    openCrop(f, { type: 'cover', outW: 800, outH: 250, minW: 800, minH: 250,
       purge: function () { setCover(''); },
       onConfirm: function (d) { setCover(d); },
       onCancel: function (prev) { setCover(prev); } });
@@ -531,7 +542,7 @@
   $('#wallFile').addEventListener('change', function () {
     var f = this.files[0]; if (!f) return;
     cropPrev = wallpaperData;
-    openCrop(f, { outW: 720, outH: 1280, minW: 540, minH: 960,
+    openCrop(f, { type: 'wallpaper', outW: 720, outH: 1280, minW: 540, minH: 960,
       purge: function () { setWallpaper(''); },
       onConfirm: function (d) { setWallpaper(d); },
       onCancel: function (prev) { setWallpaper(prev); } });
@@ -568,8 +579,8 @@
           about: $('#p_about').value, voice: $('#p_voice').value, language: $('#p_language').value,
           topics: commas($('#p_topics').value), never: commas($('#p_never').value),
           hashtags: { normal: readTags($('#h_normal')), spicy: readTags($('#h_spicy')) },
-          cover: coverData,
-          wallpaper: wallpaperData,
+          cover: coverData.startsWith('/images/') ? coverData : '',
+          wallpaper: wallpaperData.startsWith('/images/') ? wallpaperData : '',
         },
         samples: { normal: readSamples('normal'), spicy: readSamples('spicy') },
         spicy_pct: +$('#mix').value,
