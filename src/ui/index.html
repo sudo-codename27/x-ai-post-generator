@@ -77,9 +77,6 @@
   .addS{margin:2px 0 6px}
   .cover-bg{width:100%;height:110px;background-size:cover;background-position:center;display:none}
   header.has-cover .cover-bg{display:block}
-  header.has-cover{background:none}
-  header.has-cover .top{background:linear-gradient(to top,rgba(11,13,16,.92) 0%,rgba(11,13,16,.55) 100%)}
-  header.has-cover nav{background:rgba(11,13,16,.88);backdrop-filter:blur(6px)}
   body.has-wallpaper{background-size:cover;background-position:center top;background-attachment:fixed}
   /* Glass look, only while a wallpaper is set. The backdrop is darkened and text colours are lighter, so text stays readable over bright photos. */
   body.has-wallpaper{--muted:#c9d1d9;--ok:#56d364;--bad:#ff9a94;--spicy:#ff9fd2;--mine:#cdb2ff;--warn:#f0c14b;--line:rgba(255,255,255,.2);
@@ -104,8 +101,6 @@
   body.has-wallpaper #queue>.row>*{padding:8px 4px;font-size:14px;line-height:1.5;text-align:center;white-space:nowrap}
   body.has-wallpaper #runsList:has(.log){padding:4px 14px;margin:12px 0}
   body.has-wallpaper #runsList .log:last-child{border-bottom:none}
-  body.has-wallpaper header.has-cover .top,
-  body.has-wallpaper header.has-cover nav{background:none;-webkit-backdrop-filter:none;backdrop-filter:none}
   /* Controls on a glass card: the card already blurs the photo, so these only need a tint */
   body.has-wallpaper .card button.b.sec,
   body.has-wallpaper .card button.b.bad,
@@ -132,7 +127,6 @@
 </head>
 <body>
 <header>
-  <div id="coverBg" class="cover-bg"></div>
   <div class="top">
     <h1>X Agent</h1>
     <div class="master-col">
@@ -140,6 +134,7 @@
       <div class="status" id="status">Loading…</div>
     </div>
   </div>
+  <div id="coverBg" class="cover-bg"></div>
   <nav id="tabs">
     <button data-tab="queue" class="active">Queue<span class="badge" id="qBadge" hidden></span></button>
     <button data-tab="compose">Write</button>
