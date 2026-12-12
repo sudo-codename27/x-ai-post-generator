@@ -5,6 +5,10 @@
   var MAX = 280;
   var state = { paused: false };
   var coverData = '';
+  var cropState = { img: null, x: 0, y: 0, scale: 1, dragging: false, lastX: 0, lastY: 0, boxW: 0, boxH: 0 };
+  var prevCover = '';
+
+  function clamp(v, lo, hi) { return Math.min(Math.max(v, lo), hi); }
 
   function setCover(dataUrl) {
     coverData = dataUrl || '';
@@ -20,23 +24,78 @@
     }
   }
 
-  function resizeCover(file, cb) {
+  function moveCrop(dx, dy) {
+    var s = cropState;
+    s.x = clamp(s.x + dx, s.boxW - s.img.width * s.scale, 0);
+    s.y = clamp(s.y + dy, s.boxH - s.img.height * s.scale, 0);
+    $('#cropImg').style.transform = 'translate(' + s.x + 'px,' + s.y + 'px)';
+  }
+
+  function openCrop(file) {
+    if (file.size > 10 * 1024 * 1024) { toast('File too large — max 10 MB'); return; }
     var reader = new FileReader();
-    reader.onload = function (e) {
+    reader.onload = function (ev) {
       var img = new Image();
       img.onload = function () {
-        var W = 800, H = 250, c = document.createElement('canvas');
-        c.width = W; c.height = H;
-        var ctx = c.getContext('2d');
-        var scale = Math.max(W / img.width, H / img.height);
-        var sw = img.width * scale, sh = img.height * scale;
-        ctx.drawImage(img, (W - sw) / 2, (H - sh) / 2, sw, sh);
-        cb(c.toDataURL('image/jpeg', 0.85));
+        var warn = $('#cropWarn');
+        if (img.width < 800 || img.height < 250) {
+          warn.textContent = 'Image is smaller than 800×250 px — it may appear blurry.';
+          warn.hidden = false;
+        } else { warn.hidden = true; }
+        var box = $('#cropBox');
+        var bW = box.clientWidth, bH = box.clientHeight || Math.round(bW * 5 / 16);
+        var scale = Math.max(bW / img.width, bH / img.height);
+        cropState.img = img; cropState.scale = scale;
+        cropState.boxW = bW; cropState.boxH = bH;
+        cropState.x = (bW - img.width * scale) / 2;
+        cropState.y = (bH - img.height * scale) / 2;
+        var ci = $('#cropImg');
+        ci.src = img.src;
+        ci.style.width = (img.width * scale) + 'px';
+        ci.style.height = (img.height * scale) + 'px';
+        ci.style.transform = 'translate(' + cropState.x + 'px,' + cropState.y + 'px)';
+        prevCover = coverData;
+        setCover(''); // purge old data while choosing new one
+        $('#cropModal').classList.add('open');
       };
-      img.src = e.target.result;
+      img.src = ev.target.result;
     };
     reader.readAsDataURL(file);
   }
+
+  // drag — mouse
+  $('#cropBox').addEventListener('mousedown', function (e) {
+    cropState.dragging = true; cropState.lastX = e.clientX; cropState.lastY = e.clientY; e.preventDefault();
+  });
+  document.addEventListener('mousemove', function (e) {
+    if (!cropState.dragging) return;
+    moveCrop(e.clientX - cropState.lastX, e.clientY - cropState.lastY);
+    cropState.lastX = e.clientX; cropState.lastY = e.clientY;
+  });
+  document.addEventListener('mouseup', function () { cropState.dragging = false; });
+  // drag — touch
+  $('#cropBox').addEventListener('touchstart', function (e) {
+    var t = e.touches[0]; cropState.dragging = true; cropState.lastX = t.clientX; cropState.lastY = t.clientY; e.preventDefault();
+  }, { passive: false });
+  $('#cropBox').addEventListener('touchmove', function (e) {
+    if (!cropState.dragging) return;
+    var t = e.touches[0]; moveCrop(t.clientX - cropState.lastX, t.clientY - cropState.lastY);
+    cropState.lastX = t.clientX; cropState.lastY = t.clientY; e.preventDefault();
+  }, { passive: false });
+  $('#cropBox').addEventListener('touchend', function () { cropState.dragging = false; });
+
+  $('#cropConfirm').addEventListener('click', function () {
+    var s = cropState, c = document.createElement('canvas');
+    c.width = 800; c.height = 250;
+    c.getContext('2d').drawImage(s.img, -s.x / s.scale, -s.y / s.scale, s.boxW / s.scale, s.boxH / s.scale, 0, 0, 800, 250);
+    setCover(c.toDataURL('image/jpeg', 0.85)); // old data already purged; set new
+    prevCover = '';
+    $('#cropModal').classList.remove('open');
+  });
+  $('#cropCancel').addEventListener('click', function () {
+    setCover(prevCover); prevCover = ''; // restore previous photo
+    $('#cropModal').classList.remove('open');
+  });
 
   // ---------- helpers ----------
   function el(tag, attrs, children) {
@@ -438,10 +497,8 @@
   });
 
   $('#coverFile').addEventListener('change', function () {
-    var f = this.files[0];
-    if (!f) return;
-    resizeCover(f, function (dataUrl) { setCover(dataUrl); });
-    this.value = '';
+    var f = this.files[0]; if (!f) return;
+    openCrop(f); this.value = '';
   });
   $('#coverPreview').addEventListener('click', function () { $('#coverFile').click(); });
   $('#removeCover').addEventListener('click', function () { setCover(''); });
