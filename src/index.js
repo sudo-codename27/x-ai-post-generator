@@ -92,6 +92,9 @@ function cleanList(v, max = 50) {
     .map((x) => x.slice(0, 500));
 }
 
+// An image address given out by /api/upload-image, or nothing.
+const imageUrl = (v) => (String(v || '').startsWith('/images/') ? String(v).slice(0, 200) : '');
+
 async function readJson(request) {
   try {
     return await request.json();
@@ -224,6 +227,16 @@ async function scheduledRun(env, scheduledTime) {
 }
 
 // ---------------- API ----------------
+// The tweet text from a request, once it has passed every check.
+async function readTweet(request, lane, emptyMessage) {
+  const text = String((await readJson(request)).text || '').trim();
+  if (!text) throw new HttpError(emptyMessage);
+  if (text.length > MAX_CHARS) throw new HttpError(`Over ${MAX_CHARS} characters`);
+  const safety = checkSafety(text, lane);
+  if (safety.blocked) throw new HttpError(safety.reason, 422);
+  return text;
+}
+
 async function getDraft(env, id) {
   const row = await env.DB.prepare('SELECT * FROM drafts WHERE id = ?').bind(id).first();
   if (!row) throw new HttpError('Draft not found', 404);
@@ -288,17 +301,12 @@ async function api(request, env, path) {
   // Write your own draft
   if (path === '/api/drafts' && method === 'POST') {
     await assertRunning(env);
-    const { text } = await readJson(request);
-    const t = String(text || '').trim();
-    if (!t) throw new HttpError('Write something first');
-    if (t.length > MAX_CHARS) throw new HttpError(`Over ${MAX_CHARS} characters`);
-    const safety = checkSafety(t, 'mine');
-    if (safety.blocked) throw new HttpError(safety.reason, 422);
+    const text = await readTweet(request, 'mine', 'Write something first');
     const ts = nowIso();
     const row = await env.DB.prepare(
       "INSERT INTO drafts (text, lane, status, created_at, updated_at) VALUES (?, 'mine', 'pending', ?, ?) RETURNING *",
     )
-      .bind(t, ts, ts)
+      .bind(text, ts, ts)
       .first();
     return json(row, 201);
   }
@@ -325,6 +333,8 @@ async function api(request, env, path) {
     await assertRunning(env);
     const d = await getDraft(env, id);
     const ts = nowIso();
+    const update = async (set, ...values) =>
+      json(await env.DB.prepare(`UPDATE drafts SET ${set}, updated_at = ? WHERE id = ? RETURNING *`).bind(...values, ts, id).first());
 
     // Blocked & rejected: delete one
     if (!action && method === 'DELETE') {
@@ -335,39 +345,21 @@ async function api(request, env, path) {
 
     if (!action && method === 'PUT') {
       if (d.status !== 'pending') throw new HttpError('Only drafts in the queue can be edited');
-      const t = String((await readJson(request)).text || '').trim();
-      if (!t) throw new HttpError('Draft cannot be empty');
-      if (t.length > MAX_CHARS) throw new HttpError(`Over ${MAX_CHARS} characters`);
-      const safety = checkSafety(t, d.lane === 'spicy' ? 'spicy' : 'mine');
-      if (safety.blocked) throw new HttpError(safety.reason, 422);
-      return json(
-        await env.DB.prepare('UPDATE drafts SET text = ?, reason = NULL, updated_at = ? WHERE id = ? RETURNING *')
-          .bind(t, ts, id)
-          .first(),
-      );
+      const text = await readTweet(request, d.lane === 'spicy' ? 'spicy' : 'mine', 'Draft cannot be empty');
+      return update('text = ?, reason = NULL', text);
     }
     if (action === 'post' && method === 'POST') {
       if (d.status !== 'pending') throw new HttpError('Only drafts in the queue can be posted');
       if (d.text.length > MAX_CHARS) throw new HttpError(`Over ${MAX_CHARS} characters: edit first`);
-      return json(
-        await env.DB.prepare("UPDATE drafts SET status = 'posted', posted_at = ?, updated_at = ? WHERE id = ? RETURNING *")
-          .bind(ts, ts, id)
-          .first(),
-      );
+      return update("status = 'posted', posted_at = ?", ts);
     }
     if (action === 'reject' && method === 'POST') {
       if (d.status !== 'pending') throw new HttpError('Only drafts in the queue can be rejected');
-      return json(
-        await env.DB.prepare("UPDATE drafts SET status = 'rejected', updated_at = ? WHERE id = ? RETURNING *").bind(ts, id).first(),
-      );
+      return update("status = 'rejected'");
     }
     if (action === 'restore' && method === 'POST') {
       if (!['posted', 'rejected'].includes(d.status)) throw new HttpError('Blocked drafts cannot be restored');
-      return json(
-        await env.DB.prepare("UPDATE drafts SET status = 'pending', posted_at = NULL, updated_at = ? WHERE id = ? RETURNING *")
-          .bind(ts, id)
-          .first(),
-      );
+      return update("status = 'pending', posted_at = NULL");
     }
   }
 
@@ -426,8 +418,8 @@ async function api(request, env, path) {
           spicy: cleanList(p.hashtags?.spicy, 50).map((h) => h.slice(0, 60)),
         },
         // R2 image URLs (set by /api/upload-image, not by this endpoint directly)
-        cover: String(p.cover || '').startsWith('/images/') ? String(p.cover).slice(0, 200) : '',
-        wallpaper: String(p.wallpaper || '').startsWith('/images/') ? String(p.wallpaper).slice(0, 200) : '',
+        cover: imageUrl(p.cover),
+        wallpaper: imageUrl(p.wallpaper),
       });
     }
     if (body.samples) {
@@ -483,25 +475,16 @@ export default {
       });
     }
 
-    if (url.pathname.startsWith('/images/')) {
-      try {
-        return await api(request, env, url.pathname);
-      } catch (e) {
-        return fail(e.message, e instanceof HttpError ? e.status : 500);
-      }
+    const isApi = url.pathname.startsWith('/api/');
+    // CSRF guard: state-changing requests must be same-origin.
+    if (isApi && request.method !== 'GET') {
+      const origin = request.headers.get('Origin');
+      if (origin && origin !== url.origin) return fail('Cross-origin request refused', 403);
+      const ct = request.headers.get('Content-Type') || '';
+      const isImageUpload = url.pathname === '/api/upload-image' && ct.startsWith('image/');
+      if (!isImageUpload && !ct.includes('application/json')) return fail('Content-Type must be application/json', 415);
     }
-
-    if (url.pathname.startsWith('/api/')) {
-      // CSRF guard: state-changing requests must be same-origin.
-      if (request.method !== 'GET') {
-        const origin = request.headers.get('Origin');
-        if (origin && origin !== url.origin) return fail('Cross-origin request refused', 403);
-        const ct = request.headers.get('Content-Type') || '';
-        const isImageUpload = url.pathname === '/api/upload-image' && ct.startsWith('image/');
-        if (!isImageUpload && !ct.includes('application/json')) {
-          return fail('Content-Type must be application/json', 415);
-        }
-      }
+    if (isApi || url.pathname.startsWith('/images/')) {
       try {
         return await api(request, env, url.pathname);
       } catch (e) {
