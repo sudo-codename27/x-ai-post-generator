@@ -155,7 +155,7 @@
   body.has-wallpaper .card .tagbox input{background:none}
   body.has-wallpaper button.b:not(.sec):not(.bad):not(.spicy){box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
   body.has-wallpaper .lane.normal{color:#8fd0ff;border-color:#8fd0ff}
-  .wall-preview{width:150px;aspect-ratio:390/630;font-size:12px;background:var(--panel2);border:2px dashed var(--line);border-radius:10px;object-fit:contain;display:block;cursor:pointer}
+  .wall-preview{width:150px;margin:0 auto;aspect-ratio:390/630;font-size:12px;background:var(--panel2);border:2px dashed var(--line);border-radius:10px;object-fit:contain;display:block;cursor:pointer}
   /* Queue: the top row and each draft's buttons are three equal, bold columns */
   #queue>.row,#queueList .card>.row:last-child{display:grid;align-items:stretch;grid-template-columns:repeat(3,1fr);grid-template-columns:repeat(3,round(down,calc((100% - 16px)/3),1px));max-width:420px}
   #queue>.row>*,#queueList .card>.row:last-child>button.b{padding:8px 4px;font-size:14px;font-weight:700;line-height:1.5;text-align:center;white-space:nowrap}
@@ -242,7 +242,7 @@
   <section id="persona">
     <div class="card">
       <h2 style="margin-top:0">Your voice</h2>
-      <label>Cover photo <span class="help" style="display:inline">(header banner)</span></label>
+      <label>Cover photo</label>
       <div class="cover-wrap">
         <img id="coverPreview" class="cover-preview" src="" alt="Tap to upload a cover photo" title="Tap to upload">
         <input id="coverFile" type="file" accept="image/*" hidden>
@@ -251,7 +251,7 @@
           <button type="button" class="b sec" id="removeCover">Remove</button>
         </div>
       </div>
-      <label>Wallpaper <span class="help" style="display:inline">(background behind content)</span></label>
+      <label>Wallpaper</label>
       <div class="cover-wrap">
         <img id="wallPreview" class="wall-preview" src="" alt="Tap to upload a wallpaper" title="Tap to upload">
         <input id="wallFile" type="file" accept="image/*" hidden>
