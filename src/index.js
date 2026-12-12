@@ -389,7 +389,7 @@ async function api(request, env, path) {
     const body = await readJson(request);
     if (body.persona) {
       const p = body.persona;
-      const avatar = String(p.avatar || '');
+      const cover = String(p.cover || '');
       await setSetting(env, 'persona', {
         about: String(p.about || '').slice(0, 1000),
         voice: String(p.voice || '').slice(0, 1000),
@@ -401,8 +401,8 @@ async function api(request, env, path) {
           normal: cleanList(p.hashtags?.normal, 50).map((h) => h.slice(0, 60)),
           spicy: cleanList(p.hashtags?.spicy, 50).map((h) => h.slice(0, 60)),
         },
-        // base64 JPEG thumbnail, max ~20 KB
-        avatar: avatar.startsWith('data:image/') ? avatar.slice(0, 30000) : '',
+        // base64 JPEG cover photo, capped at ~75 KB
+        cover: cover.startsWith('data:image/') ? cover.slice(0, 100000) : '',
       });
     }
     if (body.samples) {

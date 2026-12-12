@@ -75,15 +75,20 @@
   .srow .x:hover{border-color:var(--bad);color:var(--bad)}
   .scount{color:var(--muted);font-size:12px}
   .addS{margin:2px 0 6px}
-  .hdr-avatar{width:36px;height:36px;border-radius:50%;object-fit:cover;border:2px solid var(--line);flex-shrink:0;cursor:pointer}
-  .avatar-wrap{display:flex;align-items:center;gap:12px;margin:14px 0 4px}
-  .avatar-preview{width:72px;height:72px;border-radius:50%;object-fit:cover;border:2px solid var(--line);flex-shrink:0;background:var(--panel2)}
+  .cover-bg{width:100%;height:110px;background-size:cover;background-position:center;display:none}
+  header.has-cover .cover-bg{display:block}
+  header.has-cover{background:none}
+  header.has-cover .top{background:linear-gradient(to top,rgba(11,13,16,.92) 0%,rgba(11,13,16,.55) 100%)}
+  header.has-cover nav{background:rgba(11,13,16,.88);backdrop-filter:blur(6px)}
+  .cover-wrap{margin:14px 0 4px}
+  .cover-preview{width:100%;height:110px;background:var(--panel2);border:2px dashed var(--line);border-radius:10px;object-fit:cover;display:block;cursor:pointer}
+  .cover-actions{display:flex;gap:8px;margin-top:8px}
 </style>
 </head>
 <body>
 <header>
+  <div id="coverBg" class="cover-bg"></div>
   <div class="top">
-    <img id="hdrAvatar" class="hdr-avatar" src="" alt="" hidden>
     <h1>X Agent</h1>
     <div class="master-col">
       <button class="master" id="master" title="Master pause: stops everything"><span class="dot"></span><span id="masterLabel">Running</span></button>
@@ -130,15 +135,14 @@
   <section id="persona">
     <div class="card">
       <h2 style="margin-top:0">Your voice</h2>
-      <label>Profile photo</label>
-      <div class="avatar-wrap">
-        <img id="avatarPreview" class="avatar-preview" src="" alt="" hidden>
-        <div id="avatarPlaceholder" class="avatar-preview" style="display:flex;align-items:center;justify-content:center;font-size:28px;color:var(--muted);border:2px dashed var(--line);cursor:pointer" title="Upload photo">+</div>
-        <div style="display:flex;flex-direction:column;gap:8px">
-          <label class="b sec" for="avatarFile" style="display:inline-block;cursor:pointer;margin:0;color:var(--text)">Change photo</label>
-          <button type="button" class="b sec" id="removeAvatar">Remove</button>
+      <label>Cover photo</label>
+      <div class="cover-wrap">
+        <img id="coverPreview" class="cover-preview" src="" alt="Tap to upload a cover photo" title="Tap to upload">
+        <input id="coverFile" type="file" accept="image/*" hidden>
+        <div class="cover-actions">
+          <label class="b sec" for="coverFile" style="display:inline-block;cursor:pointer;margin:0;color:var(--text)">Change photo</label>
+          <button type="button" class="b sec" id="removeCover">Remove</button>
         </div>
-        <input id="avatarFile" type="file" accept="image/*" hidden>
       </div>
       <label for="p_about">About you</label><textarea id="p_about" style="min-height:70px"></textarea>
       <label for="p_voice">Voice &amp; tone</label><textarea id="p_voice" style="min-height:70px"></textarea>
