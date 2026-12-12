@@ -542,6 +542,7 @@
   });
 
   // ---------- start ----------
+  api('/api/settings').then(function (s) { setCover(s.persona.cover || ''); });
   loadState().then(loaders.queue);
   setInterval(loadState, 60000);
   document.addEventListener('visibilitychange', function () {
