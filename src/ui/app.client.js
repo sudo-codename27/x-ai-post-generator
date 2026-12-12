@@ -13,13 +13,18 @@
   function setCover(dataUrl) {
     coverData = dataUrl || '';
     var bg = $('#coverBg'), pre = $('#coverPreview');
+    var url = coverData ? 'url(' + coverData + ')' : '';
     if (coverData) {
-      bg.style.backgroundImage = 'url(' + coverData + ')';
+      bg.style.backgroundImage = url;
+      document.body.style.backgroundImage = url;
       document.querySelector('header').classList.add('has-cover');
+      document.body.classList.add('has-cover');
       if (pre) { pre.src = coverData; pre.style.borderStyle = 'solid'; }
     } else {
       bg.style.backgroundImage = '';
+      document.body.style.backgroundImage = '';
       document.querySelector('header').classList.remove('has-cover');
+      document.body.classList.remove('has-cover');
       if (pre) { pre.src = ''; pre.style.borderStyle = 'dashed'; }
     }
   }
