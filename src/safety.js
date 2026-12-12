@@ -13,6 +13,32 @@ function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+// "Never write about" matching. Whole words only (plurals included), in any
+// script, so "art" doesn't match "start".
+const WORD = '[\\p{L}\\p{M}\\p{N}_]';
+
+function hasWords(text, term) {
+  const body = term.split(/\s+/).map(escapeRe).join('\\s+');
+  return new RegExp(`(?<!${WORD})${body}(?:s|es)?(?!${WORD})`, 'iu').test(text);
+}
+
+// Hashtags glue words together, so #OfficePolitics and #office_politics are split
+// first, and longer terms also match inside a tag like #officepolitics.
+function hasTag(tag, term) {
+  const bare = tag.replace(/^#+/, '');
+  const split = bare.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, '$1 $2').replace(/_/g, ' ');
+  const joined = term.replace(/\s+/g, '').toLowerCase();
+  return hasWords(split, term) || hasWords(bare, joined) || (joined.length >= 5 && bare.toLowerCase().includes(joined));
+}
+
+/** The first never-list entry that the text (or a hashtag in it) matches, if any. */
+export function findNever(text, never = []) {
+  const tags = String(text).match(/#[\p{L}\p{M}\p{N}_]+/gu) || [];
+  return never
+    .map((w) => String(w).trim().replace(/^#+/, ''))
+    .find((term) => term && (hasWords(String(text), term) || tags.some((t) => hasTag(t, term))));
+}
+
 /**
  * @param {string} text
  * @param {'normal'|'spicy'|'mine'} lane
@@ -31,13 +57,9 @@ export function checkSafety(text, lane, { never = [], isAI = false } = {}) {
   if (isAI && TAG.test(text)) {
     return { blocked: true, reason: 'Safety: AI draft tags an account (no real people)' };
   }
-  if (isAI) {
-    for (const word of never) {
-      const w = String(word).trim();
-      if (w && new RegExp(`\\b${escapeRe(w)}\\b`, 'i').test(text)) {
-        return { blocked: true, reason: `Matches your never-list: "${w}"` };
-      }
-    }
+  const word = isAI && findNever(text, never);
+  if (word) {
+    return { blocked: true, reason: `Matches your never-list: "${word}"` };
   }
   return { blocked: false };
 }

@@ -14,7 +14,7 @@ An AI agent that drafts X (Twitter) posts in your own voice, on Cloudflare's fre
 - **Write** your own tweets (labelled **USER**), then post them now or save them to the queue.
 - **Midnight clear** (12:00 am IST): AI drafts in the queue and everything in Posted are deleted. Your own **USER** tweets in the queue are kept. Skipped while paused.
 - **Master pause** (the switch at the top) stops everything: no AI drafts, no AI calls, no midnight clear, and approving, posting and deleting are locked. Your queue is kept. Persona settings can still be edited while paused.
-- **Safety filter** (always on): AI drafts that pair sexual content with minors or age wording, non-consent wording, or tag an account are blocked. So are AI drafts containing words on your never-list.
+- **Safety filter** (always on): AI drafts that pair sexual content with minors or age wording, non-consent wording, or tag an account are blocked. So are AI drafts containing words on your never-list, and topics, hashtags and sample tweets containing those words are never sent to the AI.
 - **Login** through Cloudflare Access (GitHub login or a one-time code to your email). The app also checks the login token itself, so if Access is ever switched off, it locks everyone out rather than opening up.
 - Works in a **phone browser**. Add it to your home screen for quick access.
 

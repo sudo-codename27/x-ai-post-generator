@@ -1,7 +1,7 @@
 // X Agent: Cloudflare Worker (dashboard + API + 30-minute timer)
 import { authorize, AuthError } from './auth.js';
 import { draftTweet } from './ai.js';
-import { checkSafety } from './safety.js';
+import { checkSafety, findNever } from './safety.js';
 import { INDEX_HTML, APP_JS } from './ui.js';
 
 const MAX_CHARS = 280;
@@ -365,7 +365,12 @@ async function api(request, env, path) {
       if (!(pct >= 0 && pct <= 100)) throw new HttpError('spicy_pct must be 0–100');
       await setSetting(env, 'spicy_pct', pct);
     }
-    return json({ ok: true });
+    // Tell the dashboard which saved entries the never-list will keep out of drafts.
+    const [persona, samples] = await Promise.all([getSetting(env, 'persona'), getSetting(env, 'samples')]);
+    const skipped = [persona.topics, persona.hashtags?.normal, persona.hashtags?.spicy, samples.normal, samples.spicy]
+      .flatMap((list) => list || [])
+      .filter((t) => findNever(t, persona.never));
+    return json({ ok: true, skipped });
   }
 
   if (path === '/api/runs' && method === 'GET') {

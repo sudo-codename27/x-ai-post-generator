@@ -1,4 +1,5 @@
 // Writes one tweet draft with Groq (normal lane) or OpenRouter (spicy lane).
+import { findNever } from './safety.js';
 
 const FORMATS = [
   'a one-liner',
@@ -65,7 +66,15 @@ export function stripThemeLabel(text, label) {
   return out || text;
 }
 
-function buildMessages(lane, persona, samples, recent) {
+function buildMessages(lane, rawPersona, rawSamples, recent) {
+  // Topics, hashtags and samples on the never-list are never shown to the AI.
+  const allowed = (a) => (a || []).filter((t) => !findNever(t, rawPersona.never));
+  const persona = {
+    ...rawPersona,
+    topics: allowed(rawPersona.topics),
+    hashtags: { normal: allowed(rawPersona.hashtags?.normal), spicy: allowed(rawPersona.hashtags?.spicy) },
+  };
+  const samples = { normal: allowed(rawSamples.normal), spicy: allowed(rawSamples.spicy) };
   const list = (a) => (a && a.length ? a.map((t) => `- ${t}`).join('\n') : '(none yet)');
   const laneSamples = lane === 'spicy' ? samples.spicy : samples.normal;
   const theme = pickTheme(lane, persona);

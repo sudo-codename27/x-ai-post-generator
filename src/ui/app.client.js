@@ -63,6 +63,14 @@
     return all.length - kept.length;
   }
 
+  // Names the saved entries that "Never write about" keeps out of drafts.
+  function skippedNote(r) {
+    var list = (r && r.skipped) || [];
+    if (!list.length) return '';
+    var names = list.slice(0, 3).map(function (t) { return '"' + (t.length > 30 ? t.slice(0, 30) + '…' : t) + '"'; });
+    return '. Not used (Never write about): ' + names.join(', ') + (list.length > 3 ? ' and ' + (list.length - 3) + ' more' : '');
+  }
+
   // ---------- tabs ----------
   var loaders = {};
   document.querySelectorAll('#tabs button').forEach(function (b) {
@@ -345,7 +353,7 @@
         },
         samples: { normal: lines($('#s_normal').value), spicy: lines($('#s_spicy').value) },
         spicy_pct: +$('#mix').value,
-      }).then(function () { toast('Persona saved' + note); loadState(); });
+      }).then(function (r) { toast('Persona saved' + note + skippedNote(r)); loadState(); });
     });
   });
 
