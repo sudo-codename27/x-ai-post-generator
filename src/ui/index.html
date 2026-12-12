@@ -12,15 +12,18 @@
   html,body{margin:0}
   body{font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);padding-bottom:40px}
   header{position:sticky;top:0;z-index:5;background:rgba(11,13,16,.95);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
-  .top{display:flex;align-items:center;gap:12px;padding:10px 16px;max-width:760px;margin:0 auto}
-  h1{font-size:17px;margin:0;flex:1}
-  .master-col{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex-shrink:0}
-  .master{display:flex;align-items:center;gap:10px;border:1px solid var(--ok);color:var(--ok);background:transparent;
-          border-radius:999px;padding:7px 14px;font:inherit;font-weight:700;cursor:pointer}
+  /* Equal side columns keep the timer in the middle; everything is centred on one line */
+  .top{display:grid;grid-template-columns:minmax(88px,1fr) auto minmax(88px,1fr);align-items:center;gap:8px;padding:10px 16px;max-width:760px;margin:0 auto}
+  h1{font-size:17px;margin:0;white-space:nowrap}
+  .master{justify-self:end;display:flex;align-items:center;gap:7px;border:1px solid var(--ok);color:var(--ok);background:transparent;
+          border-radius:999px;padding:6px 11px;font:inherit;font-weight:700;cursor:pointer}
   .master .dot{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
   body.paused .master{border-color:var(--bad);color:var(--bad)}
   body.paused .master .dot{background:var(--bad);box-shadow:0 0 8px var(--bad)}
-  .status{font-size:12px;color:var(--muted);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+  .status{font-size:12px;line-height:1.35;color:var(--muted);text-align:center;text-wrap:balance}
+  .status span{display:inline-block;white-space:nowrap}
+  .alerts{font-size:12px;color:var(--warn);text-align:center;max-width:760px;margin:0 auto;padding:0 16px 8px}
+  .alerts:empty{display:none}
   .banner{display:none;background:rgba(248,81,73,.12);border:1px solid var(--bad);color:#ffb3ad;border-radius:10px;padding:10px 14px;margin:12px 0;font-size:14px}
   body.paused .banner{display:block}
   nav{display:flex;gap:2px;overflow-x:auto;max-width:760px;margin:0 auto;padding:0 8px}
@@ -132,10 +135,8 @@
 <header>
   <div class="top">
     <h1>X Agent</h1>
-    <div class="master-col">
-      <button class="master" id="master" title="Master pause: stops everything"><span class="dot"></span><span id="masterLabel">Running</span></button>
-      <div class="status" id="status">Loading…</div>
-    </div>
+    <div class="status" id="status">Loading…</div>
+    <button class="master" id="master" title="Master pause: stops everything"><span class="dot"></span><span id="masterLabel">Live</span></button>
   </div>
   <div id="coverBg" class="cover-bg"></div>
   <nav id="tabs">
@@ -145,6 +146,7 @@
     <button data-tab="archive">Blocked &amp; rejected</button>
     <button data-tab="persona">Persona</button>
     <button data-tab="activity">Activity</button>
+  <div class="alerts" id="alerts"></div>
   </nav>
 </header>
 

@@ -189,6 +189,10 @@
   });
 
   // ---------- status + master switch ----------
+  function ampm(min) {
+    var h = Math.floor(min / 60) % 24;
+    return (h % 12 || 12) + ':' + String(min % 60).padStart(2, '0') + (h < 12 ? ' AM' : ' PM');
+  }
   function nextSlot(win) {
     var start = win.start.split(':'), end = win.end.split(':');
     var s = +start[0] * 60 + (+start[1] || 0), e = +end[0] * 60 + (+end[1] || 0);
@@ -196,27 +200,35 @@
     var m = now.getUTCHours() * 60 + now.getUTCMinutes();
     var next = Math.floor(m / 30) * 30 + 30;
     if (m < s) next = s;
-    if (next >= e) return 'tomorrow ' + win.start;
-    return String(Math.floor(next / 60)).padStart(2, '0') + ':' + String(next % 60).padStart(2, '0');
+    return next >= e ? { day: ' tomorrow', time: ampm(s) } : { day: '', time: ampm(next) };
   }
   function renderState(s) {
     state = s;
     document.body.classList.toggle('paused', s.paused);
-    $('#masterLabel').textContent = s.paused ? 'Paused' : 'Running';
+    $('#masterLabel').textContent = s.paused ? 'Pause' : 'Live';
     var pending = (s.counts && s.counts.pending) || 0;
     var badge = $('#qBadge');
     badge.hidden = !pending; badge.textContent = pending;
+    // Middle of the title bar: the timer. Two pieces, so a narrow screen breaks between them.
+    var timer = $('#status');
+    timer.textContent = '';
+    if (s.paused) timer.textContent = 'No drafts until you resume';
+    else {
+      var slot = nextSlot(s.window);
+      timer.appendChild(el('span', { text: 'Next draft' + slot.day }));
+      timer.appendChild(document.createTextNode(' '));
+      timer.appendChild(el('span', { text: slot.time + ' [IST] · ' + s.next_lane }));
+    }
+    // Warnings go on their own line below
     var parts = [];
     if (s.mock) parts.push('TEST MODE (mock AI)');
-    if (s.paused) parts.push('Paused: no drafts until you resume');
-    else parts.push('Next draft ' + nextSlot(s.window) + ' IST · ' + s.next_lane);
     if (!s.paused && s.backlog) parts.push('Catching up: ' + s.backlog + ' missed draft' + (s.backlog === 1 ? '' : 's') + ' left');
     if (!s.mock && !s.keys.groq) parts.push('⚠ Groq key missing');
     if (!s.mock && !s.keys.openrouter) parts.push('⚠ OpenRouter key missing');
     if (s.last_run && !s.last_run.ok) parts.push('⚠ Last run failed (see Activity)');
-    $('#status').textContent = parts.join('  ·  ');
+    $('#alerts').textContent = parts.join('  ·  ');
   }
-  function loadState() { return api('/api/state').then(renderState).catch(function (e) { $('#status').textContent = e.message; }); }
+  function loadState() { return api('/api/state').then(renderState).catch(function (e) { $('#alerts').textContent = e.message; }); }
 
   $('#master').addEventListener('click', function () {
     var b = this;
