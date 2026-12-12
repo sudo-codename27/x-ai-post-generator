@@ -403,6 +403,8 @@ async function api(request, env, path) {
         },
         // base64 JPEG cover photo, capped at ~75 KB
         cover: cover.startsWith('data:image/') ? cover.slice(0, 100000) : '',
+        // base64 JPEG wallpaper, capped at ~150 KB
+        wallpaper: (() => { const w = String(p.wallpaper || ''); return w.startsWith('data:image/') ? w.slice(0, 200000) : ''; })(),
       });
     }
     if (body.samples) {

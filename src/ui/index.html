@@ -38,9 +38,9 @@
   .reason.bad{color:var(--bad)}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
   button.b{background:var(--accent);color:#fff;border:none;border-radius:999px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer}
-  button.b.sec{background:transparent;border:1px solid var(--line);color:var(--text)}
-  button.b.bad{background:transparent;border:1px solid var(--bad);color:var(--bad)}
-  button.b.spicy{background:transparent;border:1px solid var(--spicy);color:var(--spicy)}
+  button.b.sec{background:rgba(0,0,0,.8);backdrop-filter:blur(6px);border:1px solid var(--line);color:var(--text)}
+  button.b.bad{background:rgba(0,0,0,.8);backdrop-filter:blur(6px);border:1px solid var(--bad);color:var(--bad)}
+  button.b.spicy{background:rgba(0,0,0,.8);backdrop-filter:blur(6px);border:1px solid var(--spicy);color:var(--spicy)}
   button.b:disabled,body.paused button.op{opacity:.35;cursor:not-allowed;pointer-events:none}
   textarea,input{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit}
   textarea{resize:vertical;min-height:100px}
@@ -80,14 +80,15 @@
   header.has-cover{background:none}
   header.has-cover .top{background:linear-gradient(to top,rgba(11,13,16,.92) 0%,rgba(11,13,16,.55) 100%)}
   header.has-cover nav{background:rgba(11,13,16,.88);backdrop-filter:blur(6px)}
-  body.has-cover{background-size:cover;background-position:center top;background-attachment:fixed}
+  body.has-wallpaper{background-size:cover;background-position:center top;background-attachment:fixed}
+  .wall-preview{width:100%;height:160px;background:var(--panel2);border:2px dashed var(--line);border-radius:10px;object-fit:cover;display:block;cursor:pointer}
   .cover-wrap{margin:14px 0 4px}
   .cover-preview{width:100%;height:110px;background:var(--panel2);border:2px dashed var(--line);border-radius:10px;object-fit:cover;display:block;cursor:pointer}
   .cover-actions{display:flex;gap:8px;margin-top:8px}
   #cropModal{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:20;display:none;align-items:center;justify-content:center;padding:16px}
   #cropModal.open{display:flex}
   .crop-inner{background:var(--panel);border-radius:14px;padding:16px;width:100%;max-width:620px}
-  .crop-box{width:100%;aspect-ratio:16/5;overflow:hidden;border-radius:8px;cursor:grab;position:relative;background:#000;touch-action:none;user-select:none}
+  .crop-box{width:100%;overflow:hidden;border-radius:8px;cursor:grab;position:relative;background:#000;touch-action:none;user-select:none;max-height:260px}
   .crop-box:active{cursor:grabbing}
   #cropImg{position:absolute;max-width:none;pointer-events:none;will-change:transform}
 </style>
@@ -142,13 +143,22 @@
   <section id="persona">
     <div class="card">
       <h2 style="margin-top:0">Your voice</h2>
-      <label>Cover photo</label>
+      <label>Cover photo <span class="help" style="display:inline">(header banner)</span></label>
       <div class="cover-wrap">
         <img id="coverPreview" class="cover-preview" src="" alt="Tap to upload a cover photo" title="Tap to upload">
         <input id="coverFile" type="file" accept="image/*" hidden>
         <div class="cover-actions">
           <label class="b sec" for="coverFile" style="display:inline-block;cursor:pointer;margin:0;color:var(--text)">Change photo</label>
           <button type="button" class="b sec" id="removeCover">Remove</button>
+        </div>
+      </div>
+      <label>Wallpaper <span class="help" style="display:inline">(background behind content)</span></label>
+      <div class="cover-wrap">
+        <img id="wallPreview" class="wall-preview" src="" alt="Tap to upload a wallpaper" title="Tap to upload">
+        <input id="wallFile" type="file" accept="image/*" hidden>
+        <div class="cover-actions">
+          <label class="b sec" for="wallFile" style="display:inline-block;cursor:pointer;margin:0;color:var(--text)">Change wallpaper</label>
+          <button type="button" class="b sec" id="removeWall">Remove</button>
         </div>
       </div>
       <label for="p_about">About you</label><textarea id="p_about" style="min-height:70px"></textarea>

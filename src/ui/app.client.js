@@ -5,26 +5,36 @@
   var MAX = 280;
   var state = { paused: false };
   var coverData = '';
-  var cropState = { img: null, x: 0, y: 0, scale: 1, dragging: false, lastX: 0, lastY: 0, boxW: 0, boxH: 0 };
-  var prevCover = '';
+  var cropState = { img: null, x: 0, y: 0, scale: 1, dragging: false, lastX: 0, lastY: 0, boxW: 0, boxH: 0, opts: null };
+  var cropPrev = '';
 
   function clamp(v, lo, hi) { return Math.min(Math.max(v, lo), hi); }
 
   function setCover(dataUrl) {
     coverData = dataUrl || '';
     var bg = $('#coverBg'), pre = $('#coverPreview');
-    var url = coverData ? 'url(' + coverData + ')' : '';
     if (coverData) {
-      bg.style.backgroundImage = url;
-      document.body.style.backgroundImage = url;
+      bg.style.backgroundImage = 'url(' + coverData + ')';
       document.querySelector('header').classList.add('has-cover');
-      document.body.classList.add('has-cover');
       if (pre) { pre.src = coverData; pre.style.borderStyle = 'solid'; }
     } else {
       bg.style.backgroundImage = '';
-      document.body.style.backgroundImage = '';
       document.querySelector('header').classList.remove('has-cover');
-      document.body.classList.remove('has-cover');
+      if (pre) { pre.src = ''; pre.style.borderStyle = 'dashed'; }
+    }
+  }
+
+  var wallpaperData = '';
+  function setWallpaper(dataUrl) {
+    wallpaperData = dataUrl || '';
+    var pre = $('#wallPreview');
+    if (wallpaperData) {
+      document.body.style.backgroundImage = 'url(' + wallpaperData + ')';
+      document.body.classList.add('has-wallpaper');
+      if (pre) { pre.src = wallpaperData; pre.style.borderStyle = 'solid'; }
+    } else {
+      document.body.style.backgroundImage = '';
+      document.body.classList.remove('has-wallpaper');
       if (pre) { pre.src = ''; pre.style.borderStyle = 'dashed'; }
     }
   }
@@ -36,27 +46,28 @@
     $('#cropImg').style.transform = 'translate(' + s.x + 'px,' + s.y + 'px)';
   }
 
-  function openCrop(file) {
+  // opts: { outW, outH, minW, minH, purge, onConfirm }
+  function openCrop(file, opts) {
     if (file.size > 10 * 1024 * 1024) { toast('File too large — max 10 MB'); return; }
     var reader = new FileReader();
     reader.onload = function (ev) {
       var img = new Image();
       img.onload = function () {
         var warn = $('#cropWarn');
-        if (img.width < 800 || img.height < 250) {
-          warn.textContent = 'Image is smaller than 800×250 px — it may appear blurry.';
+        if (img.width < opts.minW || img.height < opts.minH) {
+          warn.textContent = 'Image is smaller than ' + opts.minW + '\xd7' + opts.minH + ' px — it may appear blurry.';
           warn.hidden = false;
         } else { warn.hidden = true; }
-        prevCover = coverData;
-        setCover(''); // purge old data while choosing new one
-        $('#cropModal').classList.add('open'); // open first so box has real dimensions
+        cropState.opts = opts; cropState.img = img;
+        $('#cropBox').style.aspectRatio = opts.outW <= opts.outH ? '' : (opts.outW + '/' + opts.outH);
+        opts.purge(); // purge old data before crop session
+        $('#cropModal').classList.add('open');
         requestAnimationFrame(function () {
           var box = $('#cropBox');
           var bW = box.clientWidth || Math.min(window.innerWidth - 64, 588);
-          var bH = Math.round(bW * 5 / 16);
+          var bH = box.clientHeight || Math.min(Math.round(bW * opts.outH / opts.outW), 260);
           var scale = Math.max(bW / img.width, bH / img.height);
-          cropState.img = img; cropState.scale = scale;
-          cropState.boxW = bW; cropState.boxH = bH;
+          cropState.scale = scale; cropState.boxW = bW; cropState.boxH = bH;
           cropState.x = clamp((bW - img.width * scale) / 2, bW - img.width * scale, 0);
           cropState.y = clamp((bH - img.height * scale) / 2, bH - img.height * scale, 0);
           var ci = $('#cropImg');
@@ -93,15 +104,16 @@
   $('#cropBox').addEventListener('touchend', function () { cropState.dragging = false; });
 
   $('#cropConfirm').addEventListener('click', function () {
-    var s = cropState, c = document.createElement('canvas');
-    c.width = 800; c.height = 250;
-    c.getContext('2d').drawImage(s.img, -s.x / s.scale, -s.y / s.scale, s.boxW / s.scale, s.boxH / s.scale, 0, 0, 800, 250);
-    setCover(c.toDataURL('image/jpeg', 0.85)); // old data already purged; set new
-    prevCover = '';
+    var s = cropState, o = s.opts, c = document.createElement('canvas');
+    c.width = o.outW; c.height = o.outH;
+    c.getContext('2d').drawImage(s.img, -s.x / s.scale, -s.y / s.scale, s.boxW / s.scale, s.boxH / s.scale, 0, 0, o.outW, o.outH);
+    o.onConfirm(c.toDataURL('image/jpeg', 0.85));
+    cropPrev = '';
     $('#cropModal').classList.remove('open');
   });
   $('#cropCancel').addEventListener('click', function () {
-    setCover(prevCover); prevCover = ''; // restore previous photo
+    if (cropState.opts) cropState.opts.onCancel(cropPrev);
+    cropPrev = '';
     $('#cropModal').classList.remove('open');
   });
 
@@ -506,14 +518,32 @@
 
   $('#coverFile').addEventListener('change', function () {
     var f = this.files[0]; if (!f) return;
-    openCrop(f); this.value = '';
+    cropPrev = coverData;
+    openCrop(f, { outW: 800, outH: 250, minW: 800, minH: 250,
+      purge: function () { setCover(''); },
+      onConfirm: function (d) { setCover(d); },
+      onCancel: function (prev) { setCover(prev); } });
+    this.value = '';
   });
   $('#coverPreview').addEventListener('click', function () { $('#coverFile').click(); });
   $('#removeCover').addEventListener('click', function () { setCover(''); });
 
+  $('#wallFile').addEventListener('change', function () {
+    var f = this.files[0]; if (!f) return;
+    cropPrev = wallpaperData;
+    openCrop(f, { outW: 720, outH: 1280, minW: 540, minH: 960,
+      purge: function () { setWallpaper(''); },
+      onConfirm: function (d) { setWallpaper(d); },
+      onCancel: function (prev) { setWallpaper(prev); } });
+    this.value = '';
+  });
+  $('#wallPreview').addEventListener('click', function () { $('#wallFile').click(); });
+  $('#removeWall').addEventListener('click', function () { setWallpaper(''); });
+
   loaders.persona = function () {
     return api('/api/settings').then(function (s) {
       setCover(s.persona.cover || '');
+      setWallpaper(s.persona.wallpaper || '');
       $('#p_about').value = s.persona.about || '';
       $('#p_voice').value = s.persona.voice || '';
       $('#p_topics').value = (s.persona.topics || []).join(', ');
@@ -539,6 +569,7 @@
           topics: commas($('#p_topics').value), never: commas($('#p_never').value),
           hashtags: { normal: readTags($('#h_normal')), spicy: readTags($('#h_spicy')) },
           cover: coverData,
+          wallpaper: wallpaperData,
         },
         samples: { normal: readSamples('normal'), spicy: readSamples('spicy') },
         spicy_pct: +$('#mix').value,
@@ -547,7 +578,7 @@
   });
 
   // ---------- start ----------
-  api('/api/settings').then(function (s) { setCover(s.persona.cover || ''); });
+  api('/api/settings').then(function (s) { setCover(s.persona.cover || ''); setWallpaper(s.persona.wallpaper || ''); });
   loadState().then(loaders.queue);
   setInterval(loadState, 60000);
   document.addEventListener('visibilitychange', function () {
