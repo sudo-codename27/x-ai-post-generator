@@ -28,7 +28,7 @@
   body.paused .banner{display:block}
   .menubar{max-width:760px;margin:0 auto;padding:0 6px}
   #menuBtn{display:flex;align-items:center;gap:12px;background:none;border:none;color:var(--text);font:inherit;font-weight:700;padding:10px;cursor:pointer}
-  #menuBtn .badge{margin-left:-4px}
+  #menuBtn .badge{margin-left:0}
   .burger{display:block;position:relative;width:24px;height:16px}
   .burger i{position:absolute;left:0;width:100%;height:2px;border-radius:2px;background:currentColor;transition:transform .45s var(--ease),opacity .3s}
   .burger i:nth-child(1){top:0} .burger i:nth-child(2){top:7px} .burger i:nth-child(3){top:14px}
@@ -115,7 +115,8 @@
   #wall{position:fixed;z-index:-1;top:var(--head,0px);left:0;right:0;height:calc(100vh - var(--head,0px));height:calc(100lvh - var(--head,0px));background-size:cover;background-position:center}
   /* Glass look, only while a wallpaper is set. The backdrop is darkened and text colours are lighter, so text stays readable over bright photos. */
   body.has-wallpaper{--muted:#c9d1d9;--ok:#56d364;--bad:#ff9a94;--spicy:#ff9fd2;--mine:#cdb2ff;--warn:#f0c14b;--line:rgba(255,255,255,.2);
-    --glass:rgba(15,18,23,.5);--glass-fx:blur(16px) saturate(170%) brightness(.45)}
+    /* 35% of the photo's brightness gets through: brightness .5 × (1 - .3) */
+    --glass:rgba(15,18,23,.3);--glass-fx:blur(16px) saturate(170%) brightness(.5)}
   body.has-wallpaper header,
   body.has-wallpaper .card,
   body.has-wallpaper .banner,
@@ -154,6 +155,8 @@
   #queue>.row>*,#queueList .card>.row:last-child>button.b{padding:8px 4px;font-size:14px;font-weight:700;line-height:1.5;text-align:center;white-space:nowrap}
   /* Clear fill and outline on each, so a solid button doesn't look bigger than an outlined one */
   #queueList .card>.row:last-child>button.b{border:1px solid var(--accent)}
+  #queueList .card>.row:last-child>button.b.post-x{background:#000;color:#fff;border-color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+  @media (hover:hover){#queueList .card>.row:last-child>button.b.post-x:hover{background:#272c30}}
   #queueList .card>.row:last-child>button.b.sec{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.6)}
   #queueList .card>.row:last-child>button.b.bad{background:rgba(248,81,73,.2);border-color:var(--bad)}
   /* + Draft: Normal and Spicy slide out to the right from under it */
@@ -185,7 +188,7 @@
   <div class="alerts" id="alerts"></div>
   <div id="coverBg" class="cover-bg"></div>
   <div class="menubar">
-    <button id="menuBtn" aria-expanded="false" aria-controls="menu" title="Open the menu"><span class="burger" aria-hidden="true"><i></i><i></i><i></i></span><span id="pageName">Queue</span><span class="badge" id="pageBadge" hidden></span></button>
+    <button id="menuBtn" aria-expanded="false" aria-controls="menu" title="Open the menu"><span class="badge" id="pageBadge" hidden></span><span id="pageName">Queue</span><span class="burger" aria-hidden="true"><i></i><i></i><i></i></span></button>
   </div>
 </header>
 

@@ -308,7 +308,7 @@
     card.appendChild(row);
 
     if (mode === 'queue') {
-      row.appendChild(el('button', { cls: 'b op', text: 'Open in X', on: { click: function () {
+      row.appendChild(el('button', { cls: 'b op post-x', text: 'X', title: 'Open in X', 'aria-label': 'Open in X', on: { click: function () {
         if (state.paused) return;
         if (d.text.length > MAX) return toast('Over 280 characters: edit first', true);
         openInX(d.text); // must happen right on the click, or the browser blocks the new tab
