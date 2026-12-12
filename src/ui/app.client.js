@@ -11,6 +11,7 @@
 
   function setCover(dataUrl) {
     coverData = dataUrl || '';
+    document.body.style.setProperty('--cr', coverData ? 250 / 800 : 0);
     var bg = $('#coverBg'), pre = $('#coverPreview');
     if (coverData) {
       bg.style.backgroundImage = 'url(' + coverData + ')';
@@ -23,19 +24,19 @@
     }
   }
 
-  // Two wallpapers, one per kind of screen. If only one is set, it's used for both.
-  var wallpaperData = '', wallWideData = '';
-  var wideScreen = window.matchMedia('(min-width:640px)');
-  function paintWallpaper() {
-    var url = wideScreen.matches ? wallWideData || wallpaperData : wallpaperData || wallWideData;
-    $('#wall').style.backgroundImage = url ? 'url(' + url + ')' : '';
-    document.body.classList.toggle('has-wallpaper', !!url);
-    [['#wallPreview', wallpaperData], ['#wallWidePreview', wallWideData]].forEach(function (p) {
-      $(p[0]).src = p[1]; $(p[0]).style.borderStyle = p[1] ? 'solid' : 'dashed';
-    });
+  var wallpaperData = '';
+  function setWallpaper(url) {
+    wallpaperData = url || '';
+    $('#wall').style.backgroundImage = wallpaperData ? 'url(' + wallpaperData + ')' : '';
+    document.body.classList.toggle('has-wallpaper', !!wallpaperData);
+    var pre = $('#wallPreview');
+    pre.src = wallpaperData; pre.style.borderStyle = wallpaperData ? 'solid' : 'dashed';
+    if (!wallpaperData) return document.body.style.removeProperty('--wr');
+    // On a computer the column takes the picture's shape (kept within phone-like limits)
+    var img = new Image();
+    img.onload = function () { document.body.style.setProperty('--wr', clamp(img.width / img.height, 0.5, 0.75)); };
+    img.src = wallpaperData;
   }
-  function setWallpaper(phone, wide) { wallpaperData = phone || ''; wallWideData = wide || ''; paintWallpaper(); }
-  wideScreen.addEventListener('change', paintWallpaper);
   // The wallpaper starts where the header ends
   new ResizeObserver(function () {
     document.body.style.setProperty('--head', $('header').offsetHeight + 'px');
@@ -49,7 +50,7 @@
   }
 
   // opts: { title, hint, button, outW, outH, minW, minH, shrink, save(blob), cancel() }
-  // save returns a promise; it gives 'next' when it has opened another crop.
+  // save returns a promise
   function openCrop(file, opts) {
     return new Promise(function (resolve) {
       if (file.size > 10 * 1024 * 1024) { toast('File too large — max 10 MB'); return resolve(false); }
@@ -136,7 +137,7 @@
     var btn = this, cancelBtn = $('#cropCancel');
     btn.disabled = cancelBtn.disabled = true; btn.textContent = 'Saving…';
     toJpeg(c, 0.85).then(o.save)
-      .then(function (r) { if (r !== 'next') $('#cropModal').classList.remove('open'); })
+      .then(function () { $('#cropModal').classList.remove('open'); })
       .catch(function () { toast('Upload failed — try again'); o.cancel(); $('#cropModal').classList.remove('open'); })
       .finally(function () { btn.disabled = cancelBtn.disabled = false; btn.textContent = s.opts.button; });
   });
@@ -607,43 +608,25 @@
   $('#coverPreview').addEventListener('click', function () { $('#coverFile').click(); });
   $('#removeCover').addEventListener('click', function () { setCover(''); });
 
-  // One photo, cropped twice: for phones, then for computers. Nothing is saved until
-  // both are done. This device's crop has the exact shape of the space below the
-  // header; the other one uses a typical shape.
   $('#wallFile').addEventListener('change', function () {
     var f = this.files[0]; if (!f) return;
     this.value = '';
-    var area = $('#wall'), here = { w: area.clientWidth, h: area.clientHeight };
-    var tall = wideScreen.matches ? { w: 390, h: 585 } : here;
-    var wide = wideScreen.matches ? here : { w: 1440, h: 480 };
-    function shape(s, outW, minW) {
-      return { outW: outW, outH: Math.round(outW * s.h / s.w), minW: minW, minH: Math.round(minW * s.h / s.w), shrink: true };
-    }
-    var phoneBlob, nothing = function () {};
-    openCrop(f, Object.assign(shape(tall, 1080, 540), {
-      title: 'Wallpaper for phones (1 of 2)', hint: 'the space below the menu bar on a phone', button: 'Next', cancel: nothing,
-      save: function (blob) {
-        phoneBlob = blob;
-        return openCrop(f, Object.assign(shape(wide, 1920, 1000), {
-          title: 'Wallpaper for computers (2 of 2)', hint: 'the space below the menu bar on a computer', button: 'Crop & save', cancel: nothing,
-          save: function (wideBlob) {
-            return uploadImage('wallpaper', phoneBlob).then(function (p) {
-              setWallpaper(p, wallWideData);
-              return uploadImage('wallpaper_wide', wideBlob).then(function (w) { setWallpaper(p, w); });
-            });
-          },
-        })).then(function () { return 'next'; });
-      },
-    }));
+    // On a phone: the exact shape of the space below the header. On a computer: a
+    // typical phone's, and the column then takes the shape of the picture.
+    var area = $('#wall'), phone = window.innerWidth < 640;
+    var ratio = phone ? area.clientHeight / area.clientWidth : 630 / 390;
+    openCrop(f, { title: 'Crop wallpaper', hint: 'this is the space below the menu bar', button: 'Crop & save',
+      outW: 1080, outH: Math.round(1080 * ratio), minW: 540, minH: Math.round(540 * ratio), shrink: true,
+      save: function (blob) { return uploadImage('wallpaper', blob).then(setWallpaper); },
+      cancel: function () {} });
   });
   $('#wallPreview').addEventListener('click', function () { $('#wallFile').click(); });
-  $('#wallWidePreview').addEventListener('click', function () { $('#wallFile').click(); });
   $('#removeWall').addEventListener('click', function () { setWallpaper(''); });
 
   loaders.persona = function () {
     return api('/api/settings').then(function (s) {
       setCover(s.persona.cover || '');
-      setWallpaper(s.persona.wallpaper, s.persona.wallpaper_wide);
+      setWallpaper(s.persona.wallpaper);
       $('#p_about').value = s.persona.about || '';
       $('#p_voice').value = s.persona.voice || '';
       $('#p_topics').value = (s.persona.topics || []).join(', ');
@@ -670,7 +653,6 @@
           hashtags: { normal: readTags($('#h_normal')), spicy: readTags($('#h_spicy')) },
           cover: coverData.startsWith('/images/') ? coverData : '',
           wallpaper: wallpaperData.startsWith('/images/') ? wallpaperData : '',
-          wallpaper_wide: wallWideData.startsWith('/images/') ? wallWideData : '',
         },
         samples: { normal: readSamples('normal'), spicy: readSamples('spicy') },
         spicy_pct: +$('#mix').value,
@@ -679,7 +661,7 @@
   });
 
   // ---------- start ----------
-  api('/api/settings').then(function (s) { setCover(s.persona.cover || ''); setWallpaper(s.persona.wallpaper, s.persona.wallpaper_wide); });
+  api('/api/settings').then(function (s) { setCover(s.persona.cover || ''); setWallpaper(s.persona.wallpaper); });
   loadState().then(loaders.queue);
   setInterval(loadState, 60000);
   document.addEventListener('visibilitychange', function () {

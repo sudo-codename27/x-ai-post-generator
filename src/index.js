@@ -382,10 +382,10 @@ async function api(request, env, path) {
     });
   }
 
-  // Upload the cover or a wallpaper (wallpaper: phones, wallpaper_wide: computers) to R2, purging the old one
+  // Upload cover or wallpaper image to R2, purging the old one
   if (path === '/api/upload-image' && method === 'PUT') {
     const type = new URL(request.url).searchParams.get('type');
-    if (!['cover', 'wallpaper', 'wallpaper_wide'].includes(type)) throw new HttpError('type must be cover, wallpaper or wallpaper_wide', 400);
+    if (!['cover', 'wallpaper'].includes(type)) throw new HttpError('type must be cover or wallpaper', 400);
     const buf = await request.arrayBuffer();
     if (buf.byteLength > 600000) throw new HttpError('Image too large (max 600 KB after crop)', 413);
     const key = `${type}-${Date.now()}.jpg`;
@@ -428,7 +428,6 @@ async function api(request, env, path) {
         // R2 image URLs (set by /api/upload-image, not by this endpoint directly)
         cover: String(p.cover || '').startsWith('/images/') ? String(p.cover).slice(0, 200) : '',
         wallpaper: String(p.wallpaper || '').startsWith('/images/') ? String(p.wallpaper).slice(0, 200) : '',
-        wallpaper_wide: String(p.wallpaper_wide || '').startsWith('/images/') ? String(p.wallpaper_wide).slice(0, 200) : '',
       });
     }
     if (body.samples) {

@@ -113,6 +113,16 @@
   /* Fills the space below the header, so the header never covers part of it. --head is the header's height (set in app.client.js);
      lvh keeps the size steady when a phone's address bar hides. */
   #wall{position:fixed;z-index:-1;top:var(--head,0px);left:0;right:0;height:calc(100vh - var(--head,0px));height:calc(100lvh - var(--head,0px));background-size:cover;background-position:center}
+  /* Computers: the whole app is one phone-shaped column, blank on both sides. The width is worked out so that the space below
+     the header has the wallpaper's own shape (--wr: its width/height, --cr: the cover's height/width, 0 without a cover;
+     100px is the title bar plus the menu bar), so the whole picture shows. */
+  @media (min-width:640px) and (min-height:500px){
+    body{--col:clamp(320px,calc((100vh - 100px) / (var(--cr,0) + 1 / var(--wr,.62))),760px)}
+    header,main{max-width:var(--col)}
+    header{margin:0 auto}
+    #wall{width:var(--col);margin:0 auto}
+    #menuClose{right:calc(50% - var(--col) / 2 + 6px)}
+  }
   /* Glass look, only while a wallpaper is set. The backdrop is darkened and text colours are lighter, so text stays readable over bright photos. */
   body.has-wallpaper{--muted:#c9d1d9;--ok:#56d364;--bad:#ff9a94;--spicy:#ff9fd2;--mine:#cdb2ff;--warn:#f0c14b;--line:rgba(255,255,255,.2);
     /* 35% of the photo's brightness gets through: brightness .5 × (1 - .3) */
@@ -145,11 +155,7 @@
   body.has-wallpaper .card .tagbox input{background:none}
   body.has-wallpaper button.b:not(.sec):not(.bad):not(.spicy){box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
   body.has-wallpaper .lane.normal{color:#8fd0ff;border-color:#8fd0ff}
-  .wall-previews{display:flex;align-items:center;gap:10px}
-  .wall-previews figure{margin:0;flex:3;min-width:0} .wall-previews figure:first-child{flex:1}
-  .wall-previews figcaption{font-size:12px;color:var(--muted);text-align:center;margin-top:4px}
-  .wall-previews figure:first-child img{aspect-ratio:2/3}
-  .wall-preview{width:100%;aspect-ratio:3/1;font-size:12px;background:var(--panel2);border:2px dashed var(--line);border-radius:10px;object-fit:contain;display:block;cursor:pointer}
+  .wall-preview{width:150px;aspect-ratio:390/630;font-size:12px;background:var(--panel2);border:2px dashed var(--line);border-radius:10px;object-fit:contain;display:block;cursor:pointer}
   /* Queue: the top row and each draft's buttons are three equal, bold columns */
   #queue>.row,#queueList .card>.row:last-child{display:grid;align-items:stretch;grid-template-columns:repeat(3,1fr);grid-template-columns:repeat(3,round(down,calc((100% - 16px)/3),1px));max-width:420px}
   #queue>.row>*,#queueList .card>.row:last-child>button.b{padding:8px 4px;font-size:14px;font-weight:700;line-height:1.5;text-align:center;white-space:nowrap}
@@ -247,10 +253,7 @@
       </div>
       <label>Wallpaper <span class="help" style="display:inline">(background behind content)</span></label>
       <div class="cover-wrap">
-        <div class="wall-previews">
-          <figure><img id="wallPreview" class="wall-preview" src="" alt="Tap to upload" title="Tap to upload"><figcaption>Phone</figcaption></figure>
-          <figure><img id="wallWidePreview" class="wall-preview" src="" alt="Tap to upload" title="Tap to upload"><figcaption>Computer</figcaption></figure>
-        </div>
+        <img id="wallPreview" class="wall-preview" src="" alt="Tap to upload a wallpaper" title="Tap to upload">
         <input id="wallFile" type="file" accept="image/*" hidden>
         <div class="cover-actions">
           <label class="b sec" for="wallFile" style="display:inline-block;cursor:pointer;margin:0;color:var(--text)">Change wallpaper</label>
