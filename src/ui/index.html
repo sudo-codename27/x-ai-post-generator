@@ -12,14 +12,15 @@
   html,body{margin:0}
   body{font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);padding-bottom:40px}
   header{position:sticky;top:0;z-index:5;background:rgba(11,13,16,.95);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
-  .top{display:flex;align-items:center;gap:12px;padding:12px 16px;max-width:760px;margin:0 auto}
+  .top{display:flex;align-items:center;gap:12px;padding:10px 16px;max-width:760px;margin:0 auto}
   h1{font-size:17px;margin:0;flex:1}
+  .master-col{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex-shrink:0}
   .master{display:flex;align-items:center;gap:10px;border:1px solid var(--ok);color:var(--ok);background:transparent;
           border-radius:999px;padding:7px 14px;font:inherit;font-weight:700;cursor:pointer}
   .master .dot{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
   body.paused .master{border-color:var(--bad);color:var(--bad)}
   body.paused .master .dot{background:var(--bad);box-shadow:0 0 8px var(--bad)}
-  .status{max-width:760px;margin:0 auto;padding:0 16px 10px;font-size:13px;color:var(--muted)}
+  .status{font-size:12px;color:var(--muted);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
   .banner{display:none;background:rgba(248,81,73,.12);border:1px solid var(--bad);color:#ffb3ad;border-radius:10px;padding:10px 14px;margin:12px 0;font-size:14px}
   body.paused .banner{display:block}
   nav{display:flex;gap:2px;overflow-x:auto;max-width:760px;margin:0 auto;padding:0 8px}
@@ -62,15 +63,33 @@
   input[type=range]{padding:0}
   #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1c2128;border:1px solid var(--line);border-radius:10px;padding:10px 16px;display:none;max-width:92%;z-index:10}
   h2{font-size:15px;margin:18px 0 4px}
+  .srow{display:flex;gap:8px;align-items:flex-start;margin:0 0 8px}
+  .srow .sbox{flex:1;min-width:0}
+  .srow textarea{min-height:0;resize:vertical;overflow:hidden;line-height:1.4}
+  .srow .sedit{display:none;gap:8px;margin-top:6px}
+  .srow.editing .sedit{display:flex}
+  .srow.editing textarea{border-color:var(--accent)}
+  .sedit .b{padding:6px 14px;font-size:14px}
+  .samples.editing + .addS{display:none}
+  .srow .x{flex:none;width:38px;height:38px;border-radius:8px;background:transparent;border:1px solid var(--line);color:var(--muted);font-size:20px;line-height:1;cursor:pointer}
+  .srow .x:hover{border-color:var(--bad);color:var(--bad)}
+  .scount{color:var(--muted);font-size:12px}
+  .addS{margin:2px 0 6px}
+  .hdr-avatar{width:36px;height:36px;border-radius:50%;object-fit:cover;border:2px solid var(--line);flex-shrink:0;cursor:pointer}
+  .avatar-wrap{display:flex;align-items:center;gap:12px;margin:14px 0 4px}
+  .avatar-preview{width:72px;height:72px;border-radius:50%;object-fit:cover;border:2px solid var(--line);flex-shrink:0;background:var(--panel2)}
 </style>
 </head>
 <body>
 <header>
   <div class="top">
+    <img id="hdrAvatar" class="hdr-avatar" src="" alt="" hidden>
     <h1>X Agent</h1>
-    <button class="master" id="master" title="Master pause: stops everything"><span class="dot"></span><span id="masterLabel">Running</span></button>
+    <div class="master-col">
+      <button class="master" id="master" title="Master pause: stops everything"><span class="dot"></span><span id="masterLabel">Running</span></button>
+      <div class="status" id="status">Loading…</div>
+    </div>
   </div>
-  <div class="status" id="status">Loading…</div>
   <nav id="tabs">
     <button data-tab="queue" class="active">Queue<span class="badge" id="qBadge" hidden></span></button>
     <button data-tab="compose">Write</button>
@@ -111,6 +130,16 @@
   <section id="persona">
     <div class="card">
       <h2 style="margin-top:0">Your voice</h2>
+      <label>Profile photo</label>
+      <div class="avatar-wrap">
+        <img id="avatarPreview" class="avatar-preview" src="" alt="" hidden>
+        <div id="avatarPlaceholder" class="avatar-preview" style="display:flex;align-items:center;justify-content:center;font-size:28px;color:var(--muted);border:2px dashed var(--line);cursor:pointer" title="Upload photo">+</div>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <label class="b sec" for="avatarFile" style="display:inline-block;cursor:pointer;margin:0;color:var(--text)">Change photo</label>
+          <button type="button" class="b sec" id="removeAvatar">Remove</button>
+        </div>
+        <input id="avatarFile" type="file" accept="image/*" hidden>
+      </div>
       <label for="p_about">About you</label><textarea id="p_about" style="min-height:70px"></textarea>
       <label for="p_voice">Voice &amp; tone</label><textarea id="p_voice" style="min-height:70px"></textarea>
       <label for="p_topics">Topics for normal tweets (comma separated)</label><input id="p_topics">
@@ -122,9 +151,13 @@
     </div>
     <div class="card">
       <h2 style="margin-top:0">Sample tweets</h2>
-      <p class="help">One per line. The AI copies their style closely, so use your real tweets.</p>
-      <label for="s_normal">Normal samples</label><textarea id="s_normal" style="min-height:160px"></textarea>
-      <label for="s_spicy">Spicy samples</label><textarea id="s_spicy" style="min-height:160px"></textarea>
+      <p class="help">One tweet per field. The AI copies their style closely, so use your real tweets.</p>
+      <label>Normal samples <span class="scount" id="c_normal"></span></label>
+      <div class="samples" id="s_normal"></div>
+      <button type="button" class="b sec addS" data-lane="normal">+ Add tweet</button>
+      <label>Spicy samples <span class="scount" id="c_spicy"></span></label>
+      <div class="samples" id="s_spicy"></div>
+      <button type="button" class="b sec addS" data-lane="spicy">+ Add tweet</button>
     </div>
     <div class="card">
       <h2 style="margin-top:0">Mix</h2>

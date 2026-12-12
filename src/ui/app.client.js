@@ -4,6 +4,39 @@
   var $ = function (s) { return document.querySelector(s); };
   var MAX = 280;
   var state = { paused: false };
+  var avatarData = '';
+
+  function setAvatar(dataUrl) {
+    avatarData = dataUrl || '';
+    var hdr = $('#hdrAvatar'), pre = $('#avatarPreview'), ph = $('#avatarPlaceholder');
+    if (avatarData) {
+      hdr.src = avatarData; hdr.hidden = false;
+      pre.src = avatarData; pre.hidden = false;
+      if (ph) ph.style.display = 'none';
+    } else {
+      hdr.src = ''; hdr.hidden = true;
+      pre.src = ''; pre.hidden = true;
+      if (ph) ph.style.display = '';
+    }
+  }
+
+  function resizeAvatar(file, cb) {
+    var reader = new FileReader();
+    reader.onload = function (e) {
+      var img = new Image();
+      img.onload = function () {
+        var size = 96, c = document.createElement('canvas');
+        c.width = size; c.height = size;
+        var ctx = c.getContext('2d');
+        var s = Math.min(img.width, img.height);
+        var ox = (img.width - s) / 2, oy = (img.height - s) / 2;
+        ctx.drawImage(img, ox, oy, s, s, 0, 0, size, size);
+        cb(c.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
 
   // ---------- helpers ----------
   function el(tag, attrs, children) {
@@ -50,26 +83,7 @@
     out.textContent = n + ' / ' + MAX;
     out.classList.toggle('over', n > MAX);
   }
-  function lines(s) { return s.split('\n').map(function (x) { return x.trim(); }).filter(Boolean); }
   function commas(s) { return s.split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
-
-  // Two sample tweets are the same if only capitals or spacing differ.
-  function sampleKey(t) { return t.trim().replace(/\s+/g, ' ').toLowerCase(); }
-  // Removes repeated lines from a sample box (the first one stays). Returns how many.
-  function dropDuplicates(box) {
-    var seen = new Set(), all = lines(box.value);
-    var kept = all.filter(function (t) { var k = sampleKey(t); if (seen.has(k)) return false; seen.add(k); return true; });
-    if (kept.length < all.length) box.value = kept.join('\n');
-    return all.length - kept.length;
-  }
-
-  // Names the saved entries that "Never write about" keeps out of drafts.
-  function skippedNote(r) {
-    var list = (r && r.skipped) || [];
-    if (!list.length) return '';
-    var names = list.slice(0, 3).map(function (t) { return '"' + (t.length > 30 ? t.slice(0, 30) + '…' : t) + '"'; });
-    return '. Not used (Never write about): ' + names.join(', ') + (list.length > 3 ? ' and ' + (list.length - 3) + ' more' : '');
-  }
 
   // ---------- tabs ----------
   var loaders = {};
@@ -265,6 +279,104 @@
   });
 
   // ---------- persona ----------
+  // Sample tweets: one field per tweet, + Add tweet, × to remove.
+  var MAX_SAMPLES = 30;
+  // Grows with the text; never shrinks below a height the user dragged it to.
+  function grow(ta) {
+    if (!ta.offsetParent) return;
+    ta.style.height = 'auto';
+    var h = Math.max(ta.scrollHeight + 2, +ta.dataset.manual || 0);
+    ta.style.height = h + 'px';
+    ta.dataset.auto = h;
+  }
+  // Two sample tweets are the same if only capitals or spacing differ.
+  function sampleKey(t) { return t.trim().replace(/\s+/g, ' ').toLowerCase(); }
+  // Removes repeated sample fields (the first one stays). Returns a note for the message.
+  function dropDuplicates() {
+    var removed = 0;
+    ['normal', 'spicy'].forEach(function (lane) {
+      var box = $('#s_' + lane), seen = new Set();
+      Array.prototype.forEach.call(box.querySelectorAll('.srow'), function (row) {
+        var key = sampleKey(row.querySelector('textarea').value);
+        if (!key) return;
+        if (seen.has(key)) { row.remove(); removed++; }
+        seen.add(key);
+      });
+      if (!box.querySelector('.srow.editing')) box.classList.remove('editing');
+      sampleCount(lane);
+    });
+    return removed ? ' (duplicate removed)' : '';
+  }
+  // Names the saved entries that "Never write about" keeps out of drafts.
+  function skippedNote(r) {
+    var list = (r && r.skipped) || [];
+    if (!list.length) return '';
+    var names = list.slice(0, 3).map(function (t) { return '"' + (t.length > 30 ? t.slice(0, 30) + '…' : t) + '"'; });
+    return '. Not used (Never write about): ' + names.join(', ') + (list.length > 3 ? ' and ' + (list.length - 3) + ' more' : '');
+  }
+  function saveSamples(msg) {
+    var note = dropDuplicates();
+    return api('/api/settings', 'PUT', { samples: { normal: readSamples('normal'), spicy: readSamples('spicy') } })
+      .then(function (r) { toast(msg + note + skippedNote(r)); });
+  }
+  function sampleCount(lane) {
+    var n = document.querySelectorAll('#s_' + lane + ' textarea').length;
+    $('#c_' + lane).textContent = '(' + n + ' / ' + MAX_SAMPLES + ')';
+    document.querySelector('.addS[data-lane="' + lane + '"]').disabled = n >= MAX_SAMPLES;
+  }
+  function addSample(lane, text, focus) {
+    var box = $('#s_' + lane);
+    if (box.querySelectorAll('textarea').length >= MAX_SAMPLES) return;
+    var ta = el('textarea', { rows: '1', placeholder: 'Write a sample tweet', 'aria-label': lane + ' sample tweet', on: {
+      input: function () { grow(ta); },
+      // Dragging the corner handle: remember the new height so typing doesn't undo it.
+      pointerup: function () { if (Math.abs(ta.offsetHeight - (+ta.dataset.auto || 0)) > 2) ta.dataset.manual = ta.offsetHeight; },
+    } });
+    ta.value = text || '';
+    // Save and Clear show only while this field is being edited. pointerdown keeps
+    // the focus in the field, so tapping them doesn't end editing first.
+    var keep = function (e) { e.preventDefault(); };
+    var saveBtn = el('button', { type: 'button', cls: 'b', text: 'Save', on: { pointerdown: keep, mousedown: keep, click: function () {
+      busy(saveBtn, function () { return saveSamples('Samples saved').then(function () { ta.blur(); }); });
+    } } });
+    var clearBtn = el('button', { type: 'button', cls: 'b sec', text: 'Clear', on: { pointerdown: keep, mousedown: keep, click: function () {
+      ta.value = ''; delete ta.dataset.manual; grow(ta); ta.focus();
+    } } });
+    var row = el('div', { cls: 'srow' }, [
+      el('div', { cls: 'sbox' }, [ta, el('div', { cls: 'sedit' }, [saveBtn, clearBtn])]),
+      el('button', { type: 'button', cls: 'x', title: 'Remove', 'aria-label': 'Remove this sample', text: '×', on: { click: function () {
+        var had = ta.value.trim() !== '';
+        row.remove();
+        if (!box.querySelector('textarea')) addSample(lane, '', false);
+        sampleCount(lane);
+        if (had) saveSamples('Sample removed');
+      } } }),
+    ]);
+    row.addEventListener('focusin', function () {
+      row.classList.add('editing'); box.classList.add('editing');
+    });
+    row.addEventListener('focusout', function (e) {
+      if (row.contains(e.relatedTarget)) return;
+      row.classList.remove('editing');
+      if (!box.querySelector('.srow.editing')) box.classList.remove('editing');
+    });
+    box.appendChild(row);
+    grow(ta);
+    sampleCount(lane);
+    if (focus) ta.focus();
+  }
+  function fillSamples(lane, list) {
+    $('#s_' + lane).textContent = '';
+    (list && list.length ? list : ['']).forEach(function (t) { addSample(lane, t, false); });
+  }
+  function readSamples(lane) {
+    return Array.prototype.map.call(document.querySelectorAll('#s_' + lane + ' textarea'), function (ta) { return ta.value.trim(); }).filter(Boolean);
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.addS'), function (b) {
+    b.addEventListener('click', function () { addSample(b.dataset.lane, '', true); });
+  });
+  window.addEventListener('resize', function () { Array.prototype.forEach.call(document.querySelectorAll('.samples textarea'), grow); });
+
   // Hashtags: a space, comma or Enter turns what you typed into a chip, and
   // pasted words all become chips. The # is added if it's missing.
   // Touching or hovering a chip shows the × that removes it.
@@ -325,8 +437,23 @@
     });
   });
 
+  $('#avatarFile').addEventListener('change', function () {
+    var f = this.files[0];
+    if (!f) return;
+    resizeAvatar(f, function (dataUrl) { setAvatar(dataUrl); });
+    this.value = '';
+  });
+  $('#avatarPlaceholder').addEventListener('click', function () { $('#avatarFile').click(); });
+  $('#removeAvatar').addEventListener('click', function () { setAvatar(''); });
+  $('#hdrAvatar').addEventListener('click', function () {
+    document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === 'persona'); });
+    document.querySelectorAll('section').forEach(function (s) { s.classList.toggle('active', s.id === 'persona'); });
+    if (loaders.persona) loaders.persona();
+  });
+
   loaders.persona = function () {
     return api('/api/settings').then(function (s) {
+      setAvatar(s.persona.avatar || '');
       $('#p_about').value = s.persona.about || '';
       $('#p_voice').value = s.persona.voice || '';
       $('#p_topics').value = (s.persona.topics || []).join(', ');
@@ -335,8 +462,8 @@
       var tags = s.persona.hashtags || {};
       fillTags($('#h_normal'), tags.normal);
       fillTags($('#h_spicy'), tags.spicy);
-      $('#s_normal').value = (s.samples.normal || []).join('\n');
-      $('#s_spicy').value = (s.samples.spicy || []).join('\n');
+      fillSamples('normal', s.samples.normal);
+      fillSamples('spicy', s.samples.spicy);
       $('#mix').value = s.spicy_pct;
       $('#mixVal').textContent = s.spicy_pct + '%';
     });
@@ -345,15 +472,15 @@
   $('#saveSettings').addEventListener('click', function () {
     var b = this;
     busy(b, function () {
-      var removed = dropDuplicates($('#s_normal')) + dropDuplicates($('#s_spicy'));
-      var note = removed ? ' (duplicate removed)' : '';
+      var note = dropDuplicates();
       return api('/api/settings', 'PUT', {
         persona: {
           about: $('#p_about').value, voice: $('#p_voice').value, language: $('#p_language').value,
           topics: commas($('#p_topics').value), never: commas($('#p_never').value),
           hashtags: { normal: readTags($('#h_normal')), spicy: readTags($('#h_spicy')) },
+          avatar: avatarData,
         },
-        samples: { normal: lines($('#s_normal').value), spicy: lines($('#s_spicy').value) },
+        samples: { normal: readSamples('normal'), spicy: readSamples('spicy') },
         spicy_pct: +$('#mix').value,
       }).then(function (r) { toast('Persona saved' + note + skippedNote(r)); loadState(); });
     });
@@ -363,6 +490,6 @@
   loadState().then(loaders.queue);
   setInterval(loadState, 60000);
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) { loadState(); var a = document.querySelector('#tabs button.active'); if (loaders[a.dataset.tab]) loaders[a.dataset.tab](); }
+    if (!document.hidden) { loadState(); var a = document.querySelector('#tabs button.active'); if (a.dataset.tab !== 'persona' && loaders[a.dataset.tab]) loaders[a.dataset.tab](); }  // persona: keep unsaved edits
   });
 })();
