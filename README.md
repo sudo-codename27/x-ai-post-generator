@@ -18,7 +18,7 @@ An AI agent that drafts X (Twitter) posts in your own voice, on Cloudflare's fre
 - **Safety filter** (always on): AI drafts that pair sexual content with minors or age wording, non-consent wording, or tag an account are blocked. So are AI drafts containing words on your never-list, and topics, hashtags and sample tweets containing those words are never sent to the AI.
 - **Login** through Cloudflare Access (GitHub login or a one-time code to your email). The app also checks the login token itself, so if Access is ever switched off, it locks everyone out rather than opening up.
 - **Cover photo and wallpaper:** upload your own header banner and page background, cropped in the app and stored in Cloudflare R2.
-- Works in a **phone browser**. Add it to your home screen for quick access.
+- Works in a **phone browser**. Add it to your home screen for quick access. Page zoom is turned off, so it feels like an app.
 
 ---
 
@@ -118,18 +118,32 @@ Pushing to GitHub doesn't update the live app: run `npm run deploy` for that.
 | Fix a draft first | **Edit** → Save → **X** |
 | Skip a draft | **Reject** (can be restored from "Blocked & rejected") |
 | Opened in X but didn't post | Posted → **Move back to queue** (before midnight) |
-| Go to another page | Tap **☰** under the cover photo → **Queue**, **Write**, **Posted**, **Blocked & rejected**, **Persona** or **Activity** |
+| Go to another page | Tap the page name or **☰** on the right, under the cover photo → **Queue**, **Write**, **Posted**, **Blocked & rejected**, **Persona** or **Activity** |
 | Get a draft right now | Queue → **+ Draft** → **+ Normal** or **+ Spicy** |
+| Close the menu without changing page | Tap **✕** or an empty spot, or press Esc |
 | Write your own tweet | ☰ → **Write** → post now or save to the queue (shows as **USER**) |
 | Delete one blocked or rejected draft | Blocked & rejected → **Delete** |
 | Empty the blocked and rejected list | Blocked & rejected → **Clear list** → confirm |
-| Steer the AI's themes | Persona → topics and hashtags (normal and spicy) → Save |
+| Steer the AI's themes | Persona → topics and hashtags (normal and spicy) → **Save persona** |
+| Add a sample tweet | Persona → **+ Add tweet** → write it → **Save** (up to 30 per list, repeats are removed) |
+| Remove a sample tweet | Persona → **×** next to it (saved straight away) |
+| Add hashtags | Persona → type or paste them, with or without #, then a space → **Save persona** |
 | Set a header banner | Persona → **Cover photo** → choose an image → drag to position → **Crop & save** |
 | Set a page background | Persona → **Wallpaper** → choose an image → drag to position → **Crop & save** |
-| Remove either image | Persona → **Remove** → save the persona |
+| Remove either image | Persona → **Remove** → **Save persona** |
 | Stop everything | Tap the **Live** switch → confirm → it turns red: **Pause** |
-| Change the mix | Persona → slider (0–100% spicy) → Save |
+| Change the mix | Persona → slider (0–100% spicy) → **Save persona** |
 | See what happened | ☰ → **Activity** (every run, pause, midnight clear and error) |
+
+**Describing yourself in Persona:**
+
+| Box | What to write |
+|---|---|
+| About you | **Who you are:** your work, interests and background |
+| Voice & tone | **How you write:** style, mood, and habits to use or avoid |
+| Topics | **What you tweet about** (normal tweets only) |
+
+*Voice & tone* goes to the AI with every draft, normal and spicy. Be specific, and make sure it fits your sample tweets, because the AI copies their style too. For example: "Dry and witty, like talking to a friend. Short sentences, simple words. No emojis, no motivational quotes."
 
 **Images:** files can be up to 10 MB. The cover is saved at 800×250 px. The wallpaper fills the space below the menu bar and is saved up to 1080 px wide. On a computer the app is a phone-shaped column in the middle of the window, so the same picture fits both. You get a warning if the original is small enough to look blurry. **Crop & save** stores the image straight away and deletes every older file of that type. **Remove** only hides the image: its file is deleted at your next upload.
 
@@ -173,6 +187,7 @@ Check **☰ → Activity** first.
 | "Login is not set up yet" | Finish step 9 and deploy again. |
 | "This account is not allowed" | `ALLOWED_EMAIL` doesn't match the email you logged in with. |
 | "Upload failed — try again" | Check that the `x-agent-assets` bucket exists (step 5) and that `wrangler.toml` has the `IMAGES` binding. |
+| The page is stuck zoomed in on a computer | Press **Ctrl+0** (⌘+0 on a Mac). Other zoom shortcuts are blocked, but the browser's own zoom menu works. |
 | A spicy model stops working | OpenRouter retires models sometimes. Pick another in `SPICY_MODEL`. |
 
 Live server logs: `npm run logs`.
@@ -203,7 +218,9 @@ Run a scheduled slot by hand: `curl "http://localhost:8787/cdn-cgi/handler/sched
 | `src/ai.js` | Prompts, calls to Groq / OpenRouter, text clean-up |
 | `src/safety.js` | Safety filter |
 | `src/auth.js` | Cloudflare Access token check |
-| `src/ui/` | Dashboard (HTML + JavaScript) |
+| `src/ui.js` | Loads the dashboard files for the server |
+| `src/ui/index.html` | Dashboard page and all its styles |
+| `src/ui/app.client.js` | Dashboard script, runs in the browser |
 | `schema.sql` | Database tables |
 | `seed.example.sql` | Starter persona and samples. Copy to `seed.sql` (not pushed to GitHub) |
 | `wrangler.toml` | Cloudflare settings (Workers, D1, R2, crons) |
