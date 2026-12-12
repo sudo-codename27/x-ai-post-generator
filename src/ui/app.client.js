@@ -178,12 +178,40 @@
   }
   function commas(s) { return s.split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
 
-  // ---------- tabs ----------
+  // ---------- pages + ☰ menu ----------
+  function showMenu(open) {
+    if (open === document.body.classList.contains('menu-open')) return;
+    // Start (or end) the moving ☰ exactly on top of the one in the bar
+    var x = $('#menuClose'), from = $('#menuBtn .burger').getBoundingClientRect();
+    x.style.transition = 'none';
+    x.style.setProperty('--bx', (from.left - (x.offsetLeft + 10)) + 'px');
+    x.style.setProperty('--by', (from.top - (x.offsetTop + 14)) + 'px');
+    x.getBoundingClientRect(); // apply the start position before the move begins
+    x.style.transition = '';
+    document.body.classList.toggle('menu-open', open);
+    $('header').inert = $('main').inert = open; // keyboard and screen readers stay in the menu
+    $('#menuBtn').setAttribute('aria-expanded', open);
+    (open ? x : $('#menuBtn')).focus({ preventScroll: true });
+  }
+  function pageBadge() {
+    var onQueue = $('#tabs .active').dataset.tab === 'queue';
+    $('#pageBadge').textContent = $('#qBadge').textContent;
+    $('#pageBadge').hidden = $('#qBadge').hidden || !onQueue;
+  }
+  $('#menuBtn').addEventListener('click', function () { showMenu(true); });
+  $('#menuClose').addEventListener('click', function () { showMenu(false); });
+  $('#menu').addEventListener('click', function (e) { if (!e.target.closest('button')) showMenu(false); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && document.body.classList.contains('menu-open')) showMenu(false);
+  });
   var loaders = {};
   document.querySelectorAll('#tabs button').forEach(function (b) {
     b.addEventListener('click', function () {
       document.querySelectorAll('#tabs button').forEach(function (x) { x.classList.toggle('active', x === b); });
       document.querySelectorAll('main section').forEach(function (s) { s.classList.toggle('active', s.id === b.dataset.tab); });
+      $('#pageName').textContent = b.firstChild.textContent;
+      pageBadge();
+      showMenu(false);
       if (loaders[b.dataset.tab]) loaders[b.dataset.tab]();
     });
   });
@@ -209,6 +237,7 @@
     var pending = (s.counts && s.counts.pending) || 0;
     var badge = $('#qBadge');
     badge.hidden = !pending; badge.textContent = pending;
+    pageBadge();
     // Middle of the title bar: the timer. Two pieces, so a narrow screen breaks between them.
     var timer = $('#status');
     timer.textContent = '';
