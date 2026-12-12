@@ -7,40 +7,39 @@
 <title>X Agent</title>
 <style>
   :root{--bg:#0b0d10;--panel:#14171c;--panel2:#0f1216;--line:#252a31;--text:#e7e9ea;--muted:#8b949e;
-        --accent:#1d9bf0;--ok:#2ea043;--bad:#f85149;--warn:#d29922;--spicy:#db61a2;--mine:#a371f7}
+        --accent:#1d9bf0;--ok:#2ea043;--bad:#f85149;--warn:#d29922;--spicy:#db61a2;--mine:#a371f7;--ease:cubic-bezier(.5,0,0,1)}
   *{box-sizing:border-box}
   html,body{margin:0}
   body{font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);padding-bottom:40px}
   header{position:sticky;top:0;z-index:5;background:rgba(11,13,16,.95);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+  .top,.alerts,.menubar,main{max-width:760px;margin:0 auto}
   /* Equal side columns keep the timer in the middle; everything is centred on one line */
-  .top{display:grid;grid-template-columns:minmax(88px,1fr) auto minmax(88px,1fr);align-items:center;gap:8px;padding:10px 16px;max-width:760px;margin:0 auto}
+  .top{display:grid;grid-template-columns:minmax(88px,1fr) auto minmax(88px,1fr);align-items:center;gap:8px;padding:10px 16px}
   h1{font-size:17px;margin:0;white-space:nowrap}
-  .master{justify-self:end;display:flex;align-items:center;gap:7px;border:1px solid var(--ok);color:var(--ok);background:transparent;
+  .master{justify-self:end;display:flex;align-items:center;gap:7px;border:1px solid;color:var(--ok);background:transparent;
           border-radius:999px;padding:6px 11px;font:inherit;font-weight:700;cursor:pointer}
-  .master .dot{width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok)}
-  body.paused .master{border-color:var(--bad);color:var(--bad)}
-  body.paused .master .dot{background:var(--bad);box-shadow:0 0 8px var(--bad)}
+  .master .dot{width:10px;height:10px;border-radius:50%;background:currentColor;box-shadow:0 0 8px}
+  body.paused .master{color:var(--bad)}
   .status{font-size:12px;line-height:1.35;color:var(--muted);text-align:center;text-wrap:balance}
   .status span{display:inline-block;white-space:nowrap}
-  .alerts{font-size:12px;color:var(--warn);text-align:center;max-width:760px;margin:0 auto;padding:0 16px 8px}
+  .alerts{font-size:12px;color:var(--warn);text-align:center;padding:0 16px 8px}
   .alerts:empty{display:none}
   .banner{display:none;background:rgba(248,81,73,.12);border:1px solid var(--bad);color:#ffb3ad;border-radius:10px;padding:10px 14px;margin:12px 0;font-size:14px}
   body.paused .banner{display:block}
-  .menubar{max-width:760px;margin:0 auto;padding:0 6px}
+  .menubar{padding:0 6px}
   #menuBtn{display:flex;margin-left:auto;align-items:center;gap:12px;background:none;border:none;color:var(--text);font:inherit;font-weight:700;padding:10px;cursor:pointer}
-  #menuBtn .badge{margin-left:0}
   .burger{display:block;position:relative;width:24px;height:16px}
   .burger i{position:absolute;left:0;width:100%;height:2px;border-radius:2px;background:currentColor;transition:transform .45s var(--ease),opacity .3s}
   .burger i:nth-child(1){top:0} .burger i:nth-child(2){top:7px} .burger i:nth-child(3){top:14px}
   /* Full-screen glass menu, styled after the one on darkpixelroom */
-  #menu{--ease:cubic-bezier(.5,0,0,1);position:fixed;inset:0;z-index:15;display:flex;overflow-y:auto;overscroll-behavior:contain;padding:64px 16px 24px;background:rgba(15,18,23,.45);
+  #menu{position:fixed;inset:0;z-index:15;display:flex;overflow-y:auto;overscroll-behavior:contain;padding:64px 16px 24px;background:rgba(15,18,23,.45);
         -webkit-backdrop-filter:blur(22px) saturate(150%) brightness(.5);backdrop-filter:blur(22px) saturate(150%) brightness(.5);
         box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),inset 0 0 90px rgba(255,255,255,.06);
         transform:translateX(100%);visibility:hidden;transition:transform .45s var(--ease),visibility 0s .45s}
   body.menu-open{overflow:hidden}
   body.menu-open #menu{transform:none;visibility:visible;transition-delay:0s}
   /* The ☰ itself: moves from its bar to the corner and turns into an ✕, then back */
-  #menuClose{--ease:cubic-bezier(.5,0,0,1);position:fixed;top:6px;right:6px;z-index:16;padding:14px 10px;background:none;border:none;color:var(--text);cursor:pointer;
+  #menuClose{position:fixed;top:6px;right:6px;z-index:16;padding:14px 10px;background:none;border:none;color:var(--text);cursor:pointer;
         transform:translate(var(--bx,0),var(--by,0));visibility:hidden;transition:transform .45s var(--ease),visibility 0s .45s}
   body.menu-open #menuClose{transform:none;visibility:visible;transition-delay:0s}
   body.menu-open #menuClose i:nth-child(1){transform:translateY(7px) rotate(45deg)}
@@ -54,26 +53,27 @@
   nav button.active::after{width:100%}
   @media (hover:hover){nav button:hover::after{width:100%}}
   nav button .badge{position:absolute;left:100%;top:50%;transform:translateY(-50%);margin-left:10px;letter-spacing:0;text-indent:0}
-  @media (prefers-reduced-motion:reduce){#menu,#menuClose,.burger i,#menuBtn .burger,nav button::after{transition:none!important}}
-  .badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:9px;background:var(--accent);color:#fff;font-size:11px;line-height:18px;text-align:center;margin-left:4px}
+  .badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:9px;background:var(--accent);color:#fff;font-size:11px;line-height:18px;text-align:center}
   .badge[hidden]{display:none}
-  main{max-width:760px;margin:0 auto;padding:4px 16px}
+  main{padding:4px 16px}
   section{display:none} section.active{display:block}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
   .text{white-space:pre-wrap;word-wrap:break-word;font-size:15.5px}
   .meta{font-size:12px;color:var(--muted);margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   .lane{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:2px 8px;border-radius:999px;border:1px solid}
-  .lane.normal{color:var(--accent);border-color:var(--accent)} .lane.spicy{color:var(--spicy);border-color:var(--spicy)} .lane.mine{color:var(--mine);border-color:var(--mine)}
+  .lane.normal{color:var(--accent)} .lane.spicy{color:var(--spicy)} .lane.mine{color:var(--mine)}
   .reason{color:var(--warn);font-size:13px;margin-top:6px}
   .reason.bad{color:var(--bad)}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
   button.b{background:var(--accent);color:#fff;border:none;border-radius:999px;padding:8px 16px;font:inherit;font-weight:600;cursor:pointer}
-  button.b.sec{background:rgba(0,0,0,.8);backdrop-filter:blur(6px);border:1px solid var(--line);color:var(--text)}
-  button.b.bad{background:rgba(0,0,0,.8);backdrop-filter:blur(6px);border:1px solid var(--bad);color:var(--bad)}
-  button.b.spicy{background:rgba(0,0,0,.8);backdrop-filter:blur(6px);border:1px solid var(--spicy);color:var(--spicy)}
+  button.b:is(.sec,.bad,.spicy){background:rgba(0,0,0,.8);backdrop-filter:blur(6px);border:1px solid}
+  button.b.sec{border-color:var(--line);color:var(--text)} button.b.bad{color:var(--bad)} button.b.spicy{color:var(--spicy)}
+  /* The label of a hidden file input, looking like a button */
+  label.b{display:inline-block;margin:0;padding:8px 16px;background:rgba(0,0,0,.8);border:1px solid var(--line);border-radius:999px;color:var(--text);font:inherit;font-weight:600;cursor:pointer}
   button.b:disabled,body.paused button.op{opacity:.35;cursor:not-allowed;pointer-events:none}
   textarea,input{width:100%;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit}
   textarea{resize:vertical;min-height:100px}
+  #p_about,#p_voice{min-height:70px}
   .clearTags{margin-top:6px;padding:4px 14px!important;font-size:13px!important}
   .tagbox{display:flex;flex-wrap:wrap;gap:6px;align-items:center;background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:8px;cursor:text}
   .tagbox:focus-within{border-color:var(--accent)}
@@ -94,7 +94,8 @@
   .log b.ok{color:var(--ok)} .log b.bad{color:var(--bad)}
   input[type=range]{padding:0}
   #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1c2128;border:1px solid var(--line);border-radius:10px;padding:10px 16px;display:none;max-width:92%;z-index:10}
-  h2{font-size:15px;margin:18px 0 4px}
+  h2{font-size:15px;margin:0 0 4px}
+  h3{margin:0 0 8px}
   .srow{display:flex;gap:8px;align-items:flex-start;margin:0 0 8px}
   .srow .sbox{flex:1;min-width:0}
   .srow textarea{min-height:0;resize:vertical;overflow:hidden;line-height:1.4}
@@ -127,53 +128,38 @@
   body.has-wallpaper{--muted:#c9d1d9;--ok:#56d364;--bad:#ff9a94;--spicy:#ff9fd2;--mine:#cdb2ff;--warn:#f0c14b;--line:rgba(255,255,255,.2);
     /* 35% of the photo's brightness gets through: brightness .5 × (1 - .3) */
     --glass:rgba(15,18,23,.3);--glass-fx:blur(16px) saturate(170%) brightness(.5)}
-  body.has-wallpaper header,
-  body.has-wallpaper .card,
-  body.has-wallpaper .banner,
-  body.has-wallpaper .empty,
-  body.has-wallpaper section>.help,
-  body.has-wallpaper section>.row>button.b.sec,
-  body.has-wallpaper section>.row>button.b.spicy,
-  body.has-wallpaper section>.row>button.b.bad,
-  body.has-wallpaper #runsList:has(.log){background:var(--glass);-webkit-backdrop-filter:var(--glass-fx);backdrop-filter:var(--glass-fx)}
-  body.has-wallpaper .card,
-  body.has-wallpaper .empty,
-  body.has-wallpaper section>.help,
-  body.has-wallpaper #runsList:has(.log){border:1px solid var(--line);border-radius:12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 6px 20px rgba(0,0,0,.25)}
+  body.has-wallpaper :is(header,.card,.banner,.empty,section>.help,section>.row>button:is(.sec,.spicy,.bad),.logs:has(.log)){
+    background:var(--glass);-webkit-backdrop-filter:var(--glass-fx);backdrop-filter:var(--glass-fx)}
+  body.has-wallpaper :is(.card,.empty,section>.help,.logs:has(.log)){border:1px solid var(--line);border-radius:12px;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 6px 20px rgba(0,0,0,.25)}
   body.has-wallpaper section>.help{padding:10px 14px}
-  body.has-wallpaper #runsList:has(.log){padding:4px 14px;margin:12px 0}
-  body.has-wallpaper #runsList .log:last-child{border-bottom:none}
+  body.has-wallpaper .logs:has(.log){padding:4px 14px;margin:12px 0}
+  body.has-wallpaper .log:last-child{border-bottom:none}
   /* Controls on a glass card: the card already blurs the photo, so these only need a tint */
-  body.has-wallpaper .card button.b.sec,
-  body.has-wallpaper .card button.b.bad,
-  body.has-wallpaper .card button.b.spicy,
-  body.has-wallpaper .card textarea,
-  body.has-wallpaper .card input:not([type=range]),
-  body.has-wallpaper .card .tagbox,
-  body.has-wallpaper .master{background:rgba(0,0,0,.3);-webkit-backdrop-filter:none;backdrop-filter:none}
-  body.has-wallpaper .card label.b.sec{background:rgba(0,0,0,.3);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font:inherit;font-weight:600}
-  body.has-wallpaper .card .tagbox input{background:none}
+  body.has-wallpaper :is(.card button:is(.sec,.bad,.spicy),.card label.b,.card textarea,.card input:not([type=range]),.card .tagbox,.master){
+    background:rgba(0,0,0,.3);-webkit-backdrop-filter:none;backdrop-filter:none}
+  body.has-wallpaper .card .tagbox input:not([type=range]){background:none}
   body.has-wallpaper button.b:not(.sec):not(.bad):not(.spicy){box-shadow:inset 0 1px 0 rgba(255,255,255,.3)}
-  body.has-wallpaper .lane.normal{color:#8fd0ff;border-color:#8fd0ff}
-  .wall-preview{width:150px;margin:0 auto;aspect-ratio:390/630;font-size:12px;background:var(--panel2);border:2px dashed var(--line);border-radius:10px;object-fit:contain;display:block;cursor:pointer}
+  body.has-wallpaper .lane.normal{color:#8fd0ff}
   /* Queue: the top row and each draft's buttons are three equal, bold columns */
-  #queue>.row,#queueList .card>.row:last-child{display:grid;align-items:stretch;grid-template-columns:repeat(3,1fr);grid-template-columns:repeat(3,round(down,calc((100% - 16px)/3),1px));max-width:420px}
-  #queue>.row>*,#queueList .card>.row:last-child>button.b{padding:8px 4px;font-size:14px;font-weight:700;line-height:1.5;text-align:center;white-space:nowrap}
+  #queue .three{display:grid;align-items:stretch;grid-template-columns:repeat(3,1fr);grid-template-columns:repeat(3,round(down,calc((100% - 16px)/3),1px));max-width:420px}
+  #queue .three>.b{padding:8px 4px;font-size:14px;font-weight:700;line-height:1.5;text-align:center;white-space:nowrap}
   /* Clear fill and outline on each, so a solid button doesn't look bigger than an outlined one */
-  #queueList .card>.row:last-child>button.b{border:1px solid var(--accent)}
-  #queueList .card>.row:last-child>button.b.post-x{background:rgba(0,0,0,.35);color:#fff;border-color:rgba(255,255,255,.6);box-shadow:none}
-  @media (hover:hover){#queueList .card>.row:last-child>button.b.post-x:hover{background:rgba(0,0,0,.55)}}
-  #queueList .card>.row:last-child>button.b.sec{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.6)}
-  #queueList .card>.row:last-child>button.b.bad{background:rgba(248,81,73,.2);border-color:var(--bad)}
+  #queueList .three>.b{border:1px solid var(--accent)}
+  #queueList .three>.post-x{background:rgba(0,0,0,.35);border-color:rgba(255,255,255,.6);box-shadow:none}
+  @media (hover:hover){#queueList .three>.post-x:hover{background:rgba(0,0,0,.55)}}
+  #queueList .three>.sec{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.6)}
+  #queueList .three>.bad{background:rgba(248,81,73,.2);border-color:var(--bad)}
   /* + Draft: Normal and Spicy slide out to the right from under it */
   #draftToggle{position:relative;z-index:1}
   #genNormal,#genSpicy{transition:transform .4s cubic-bezier(.2,.8,.2,1),opacity .3s,visibility 0s}
-  #queue>.row:not(.open)>#genNormal,#queue>.row:not(.open)>#genSpicy{opacity:0;visibility:hidden;transition-delay:0s,0s,.4s}
-  #queue>.row:not(.open)>#genNormal{transform:translateX(calc(-100% - 8px))}
-  #queue>.row:not(.open)>#genSpicy{transform:translateX(calc(-200% - 16px))}
-  @media (prefers-reduced-motion:reduce){#genNormal,#genSpicy{transition:none}}
+  .three:not(.open)>:is(#genNormal,#genSpicy){opacity:0;visibility:hidden;transition-delay:0s,0s,.4s}
+  .three:not(.open)>#genNormal{transform:translateX(calc(-100% - 8px))}
+  .three:not(.open)>#genSpicy{transform:translateX(calc(-200% - 16px))}
+  #archive>.row{margin-bottom:10px}
   .cover-wrap{margin:14px 0 4px}
-  .cover-preview{width:100%;aspect-ratio:800/250;background:var(--panel2);border:2px dashed var(--line);border-radius:10px;object-fit:cover;display:block;cursor:pointer}
+  .preview{display:block;background:var(--panel2);border:2px dashed var(--line);border-radius:10px;cursor:pointer}
+  #coverPreview{width:100%;aspect-ratio:800/250;object-fit:cover}
+  #wallPreview{width:150px;margin:0 auto;aspect-ratio:390/630;object-fit:contain;font-size:12px}
   .cover-actions{display:flex;gap:8px;margin-top:8px}
   #cropModal{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:20;display:none;align-items:center;justify-content:center;padding:16px}
   #cropModal.open{display:flex}
@@ -181,6 +167,9 @@
   .crop-box{width:100%;margin:0 auto;overflow:hidden;border-radius:8px;cursor:grab;position:relative;background:#000;touch-action:none;user-select:none}
   .crop-box:active{cursor:grabbing}
   #cropImg{position:absolute;max-width:none;pointer-events:none;will-change:transform}
+  #cropWarn{color:var(--warn);margin:0 0 8px} #cropHint{margin:8px 0 12px}
+  .crop-actions{display:flex;gap:8px;justify-content:flex-end}
+  @media (prefers-reduced-motion:reduce){*,::before,::after{transition:none!important}}
 </style>
 </head>
 <body>
@@ -215,7 +204,7 @@
   <div class="banner"><b>Paused.</b> No drafts are being written and nothing can be approved or posted. Your queue is kept safe. Tap the switch at the top to resume.</div>
 
   <section id="queue" class="active">
-    <div class="row">
+    <div class="row three">
       <button class="b sec op" id="draftToggle" aria-expanded="false" title="Ask the AI for a draft">+ Draft</button>
       <button class="b sec op" id="genNormal">+ Normal</button>
       <button class="b spicy op" id="genSpicy">+ Spicy</button>
@@ -237,31 +226,35 @@
   </section>
 
   <section id="posted"><div id="postedList"></div></section>
-  <section id="archive"><p class="help">Blocked drafts were stopped by the safety filter and can't be restored. Rejected drafts can go back to the queue. Both are deleted after 30 days.</p><div class="row" style="margin-bottom:10px"><button class="b bad op" id="clearArchive">Clear list</button></div><div id="archiveList"></div></section>
+  <section id="archive">
+    <p class="help">Blocked drafts were stopped by the safety filter and can't be restored. Rejected drafts can go back to the queue. Both are deleted after 30 days.</p>
+    <div class="row"><button class="b bad op" id="clearArchive">Clear list</button></div>
+    <div id="archiveList"></div>
+  </section>
 
   <section id="persona">
     <div class="card">
-      <h2 style="margin-top:0">Your voice</h2>
+      <h2>Your voice</h2>
       <label>Cover photo</label>
       <div class="cover-wrap">
-        <img id="coverPreview" class="cover-preview" src="" alt="Tap to upload a cover photo" title="Tap to upload">
+        <img id="coverPreview" class="preview" src="" alt="Tap to upload a cover photo" title="Tap to upload">
         <input id="coverFile" type="file" accept="image/*" hidden>
         <div class="cover-actions">
-          <label class="b sec" for="coverFile" style="display:inline-block;cursor:pointer;margin:0;color:var(--text)">Change photo</label>
+          <label class="b" for="coverFile">Change photo</label>
           <button type="button" class="b sec" id="removeCover">Remove</button>
         </div>
       </div>
       <label>Wallpaper</label>
       <div class="cover-wrap">
-        <img id="wallPreview" class="wall-preview" src="" alt="Tap to upload a wallpaper" title="Tap to upload">
+        <img id="wallPreview" class="preview" src="" alt="Tap to upload a wallpaper" title="Tap to upload">
         <input id="wallFile" type="file" accept="image/*" hidden>
         <div class="cover-actions">
-          <label class="b sec" for="wallFile" style="display:inline-block;cursor:pointer;margin:0;color:var(--text)">Change wallpaper</label>
+          <label class="b" for="wallFile">Change wallpaper</label>
           <button type="button" class="b sec" id="removeWall">Remove</button>
         </div>
       </div>
-      <label for="p_about">About you</label><textarea id="p_about" style="min-height:70px"></textarea>
-      <label for="p_voice">Voice &amp; tone</label><textarea id="p_voice" style="min-height:70px"></textarea>
+      <label for="p_about">About you</label><textarea id="p_about"></textarea>
+      <label for="p_voice">Voice &amp; tone</label><textarea id="p_voice"></textarea>
       <label for="p_topics">Topics for normal tweets (comma separated)</label><input id="p_topics">
       <label for="p_never">Never write about (comma separated; AI drafts with these words are blocked)</label><input id="p_never">
       <label for="p_language">Language</label><input id="p_language">
@@ -270,7 +263,7 @@
       <p class="help">Each draft is based on a topic, a hashtag, or just your samples and persona, picked at random. Empty boxes are fine.</p>
     </div>
     <div class="card">
-      <h2 style="margin-top:0">Sample tweets</h2>
+      <h2>Sample tweets</h2>
       <p class="help">One tweet per field. The AI copies their style closely, so use your real tweets.</p>
       <label>Normal samples <span class="scount" id="c_normal"></span></label>
       <div class="samples" id="s_normal"></div>
@@ -280,7 +273,7 @@
       <button type="button" class="b sec addS" data-lane="spicy">+ Add tweet</button>
     </div>
     <div class="card">
-      <h2 style="margin-top:0">Mix</h2>
+      <h2>Mix</h2>
       <label for="mix">Spicy share of scheduled drafts: <b id="mixVal">50%</b></label>
       <input type="range" id="mix" min="0" max="100" step="10">
       <p class="help">At 50% the drafts alternate: normal, spicy, normal, spicy… Settings can be changed while paused.</p>
@@ -288,15 +281,15 @@
     <button class="b" id="saveSettings">Save persona</button>
   </section>
 
-  <section id="activity"><div id="runsList"></div></section>
+  <section id="activity"><div id="runsList" class="logs"></div></section>
 </main>
 <div id="cropModal">
   <div class="crop-inner">
-    <h3 id="cropTitle" style="margin:0 0 8px">Crop cover photo</h3>
-    <p id="cropWarn" class="help" style="color:var(--warn);margin:0 0 8px" hidden></p>
+    <h3 id="cropTitle"></h3>
+    <p id="cropWarn" class="help" hidden></p>
     <div id="cropBox" class="crop-box"><img id="cropImg" draggable="false" alt=""></div>
-    <p id="cropHint" class="help" style="margin:8px 0 12px">Drag to reposition · 800×250 px banner</p>
-    <div style="display:flex;gap:8px;justify-content:flex-end">
+    <p id="cropHint" class="help"></p>
+    <div class="crop-actions">
       <button id="cropCancel" class="b sec" type="button">Cancel</button>
       <button id="cropConfirm" class="b" type="button">Crop &amp; save</button>
     </div>

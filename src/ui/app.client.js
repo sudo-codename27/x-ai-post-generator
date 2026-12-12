@@ -1,670 +1,591 @@
 // X Agent dashboard (runs in your browser)
-(function () {
+(() => {
   'use strict';
-  var $ = function (s) { return document.querySelector(s); };
-  var MAX = 280;
-  var state = { paused: false };
-  var coverData = '';
-  var cropState = { img: null, x: 0, y: 0, scale: 1, dragging: false, lastX: 0, lastY: 0, boxW: 0, boxH: 0, opts: null };
-
-  function clamp(v, lo, hi) { return Math.min(Math.max(v, lo), hi); }
-
-  function setCover(dataUrl) {
-    coverData = dataUrl || '';
-    document.body.style.setProperty('--cr', coverData ? 250 / 800 : 0);
-    var bg = $('#coverBg'), pre = $('#coverPreview');
-    if (coverData) {
-      bg.style.backgroundImage = 'url(' + coverData + ')';
-      document.querySelector('header').classList.add('has-cover');
-      if (pre) { pre.src = coverData; pre.style.borderStyle = 'solid'; }
-    } else {
-      bg.style.backgroundImage = '';
-      document.querySelector('header').classList.remove('has-cover');
-      if (pre) { pre.src = ''; pre.style.borderStyle = 'dashed'; }
-    }
-  }
-
-  var wallpaperData = '';
-  function setWallpaper(url) {
-    wallpaperData = url || '';
-    $('#wall').style.backgroundImage = wallpaperData ? 'url(' + wallpaperData + ')' : '';
-    document.body.classList.toggle('has-wallpaper', !!wallpaperData);
-    var pre = $('#wallPreview');
-    pre.src = wallpaperData; pre.style.borderStyle = wallpaperData ? 'solid' : 'dashed';
-    if (!wallpaperData) return document.body.style.removeProperty('--wr');
-    // On a computer the column takes the picture's shape (kept within phone-like limits)
-    var img = new Image();
-    img.onload = function () { document.body.style.setProperty('--wr', clamp(img.width / img.height, 0.5, 0.75)); };
-    img.src = wallpaperData;
-  }
-  // The wallpaper starts where the header ends
-  new ResizeObserver(function () {
-    document.body.style.setProperty('--head', $('header').offsetHeight + 'px');
-  }).observe($('header'));
-
-  function moveCrop(dx, dy) {
-    var s = cropState;
-    s.x = clamp(s.x + dx, s.boxW - s.img.width * s.scale, 0);
-    s.y = clamp(s.y + dy, s.boxH - s.img.height * s.scale, 0);
-    $('#cropImg').style.transform = 'translate(' + s.x + 'px,' + s.y + 'px)';
-  }
-
-  // opts: { title, hint, button, outW, outH, minW, minH, shrink, save(blob), cancel() }
-  // save returns a promise
-  function openCrop(file, opts) {
-    return new Promise(function (resolve) {
-      if (file.size > 10 * 1024 * 1024) { toast('File too large — max 10 MB'); return resolve(false); }
-      var reader = new FileReader();
-      reader.onload = function (ev) {
-        var img = new Image();
-        img.onerror = function () { toast('This file can\'t be opened as an image', true); resolve(false); };
-        img.onload = function () {
-          var warn = $('#cropWarn');
-          if (img.width < opts.minW || img.height < opts.minH) {
-            warn.textContent = 'Image is smaller than ' + opts.minW + '\xd7' + opts.minH + ' px — it may appear blurry.';
-            warn.hidden = false;
-          } else { warn.hidden = true; }
-          cropState.opts = opts; cropState.img = img; cropState.dragging = false;
-          $('#cropTitle').textContent = opts.title;
-          $('#cropHint').textContent = 'Drag to reposition · ' + opts.hint;
-          $('#cropConfirm').textContent = opts.button;
-          // Same shape as the saved image; narrowed so tall crops fit on screen
-          var cb = $('#cropBox');
-          cb.style.aspectRatio = opts.outW + '/' + opts.outH;
-          cb.style.width = 'min(100%, ' + (60 * opts.outW / opts.outH) + 'vh)';
-          $('#cropModal').classList.add('open');
-          requestAnimationFrame(function () {
-            var bW = cb.clientWidth || Math.min(window.innerWidth - 64, 588);
-            var bH = bW * opts.outH / opts.outW; // exact ratio, so the saved image is never stretched
-            var scale = Math.max(bW / img.width, bH / img.height);
-            cropState.scale = scale; cropState.boxW = bW; cropState.boxH = bH;
-            cropState.x = clamp((bW - img.width * scale) / 2, bW - img.width * scale, 0);
-            cropState.y = clamp((bH - img.height * scale) / 2, bH - img.height * scale, 0);
-            var ci = $('#cropImg');
-            ci.src = img.src;
-            ci.style.width = (img.width * scale) + 'px';
-            ci.style.height = (img.height * scale) + 'px';
-            ci.style.transform = 'translate(' + cropState.x + 'px,' + cropState.y + 'px)';
-            resolve(true);
-          });
-        };
-        img.src = ev.target.result;
-      };
-      reader.readAsDataURL(file);
-    });
-  }
-
-  function uploadImage(type, blob) {
-    return fetch('/api/upload-image?type=' + type, { method: 'PUT', body: blob, headers: { 'Content-Type': 'image/jpeg' } })
-      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
-      .then(function (r) { return r.url; });
-  }
-  // The server takes up to 600 KB, so a very detailed photo gets a little more compression.
-  function toJpeg(canvas, quality) {
-    return new Promise(function (resolve) { canvas.toBlob(resolve, 'image/jpeg', quality); }).then(function (blob) {
-      return blob.size > 590000 && quality > 0.4 ? toJpeg(canvas, quality - 0.1) : blob;
-    });
-  }
-
-  // drag — mouse
-  $('#cropBox').addEventListener('mousedown', function (e) {
-    cropState.dragging = true; cropState.lastX = e.clientX; cropState.lastY = e.clientY; e.preventDefault();
-  });
-  document.addEventListener('mousemove', function (e) {
-    if (!cropState.dragging) return;
-    moveCrop(e.clientX - cropState.lastX, e.clientY - cropState.lastY);
-    cropState.lastX = e.clientX; cropState.lastY = e.clientY;
-  });
-  document.addEventListener('mouseup', function () { cropState.dragging = false; });
-  // drag — touch
-  $('#cropBox').addEventListener('touchstart', function (e) {
-    var t = e.touches[0]; cropState.dragging = true; cropState.lastX = t.clientX; cropState.lastY = t.clientY; e.preventDefault();
-  }, { passive: false });
-  $('#cropBox').addEventListener('touchmove', function (e) {
-    if (!cropState.dragging) return;
-    var t = e.touches[0]; moveCrop(t.clientX - cropState.lastX, t.clientY - cropState.lastY);
-    cropState.lastX = t.clientX; cropState.lastY = t.clientY; e.preventDefault();
-  }, { passive: false });
-  $('#cropBox').addEventListener('touchend', function () { cropState.dragging = false; });
-
-  $('#cropConfirm').addEventListener('click', function () {
-    var s = cropState, o = s.opts, c = document.createElement('canvas');
-    var srcW = s.boxW / s.scale, srcH = s.boxH / s.scale;
-    // shrink: don't blow a small photo up, the browser does that just as well
-    c.width = o.shrink ? Math.max(1, Math.round(Math.min(o.outW, srcW))) : o.outW;
-    c.height = Math.max(1, Math.round(c.width * o.outH / o.outW));
-    c.getContext('2d').drawImage(s.img, -s.x / s.scale, -s.y / s.scale, srcW, srcH, 0, 0, c.width, c.height);
-    var btn = this, cancelBtn = $('#cropCancel');
-    btn.disabled = cancelBtn.disabled = true; btn.textContent = 'Saving…';
-    toJpeg(c, 0.85).then(o.save)
-      .then(function () { $('#cropModal').classList.remove('open'); })
-      .catch(function () { toast('Upload failed — try again'); o.cancel(); $('#cropModal').classList.remove('open'); })
-      .finally(function () { btn.disabled = cancelBtn.disabled = false; btn.textContent = s.opts.button; });
-  });
-  $('#cropCancel').addEventListener('click', function () {
-    if (cropState.opts) cropState.opts.cancel();
-    $('#cropModal').classList.remove('open');
-  });
+  const MAX = 280; // X's limit for one tweet
+  const MAX_SAMPLES = 30; // per list, same limit as the server
+  const MAX_TAGS = 50; // per list, same limit as the server
+  const LANES = ['normal', 'spicy'];
+  const body = document.body;
+  let state = { paused: false };
 
   // ---------- helpers ----------
-  function el(tag, attrs, children) {
-    var e = document.createElement(tag);
-    Object.keys(attrs || {}).forEach(function (k) {
-      if (k === 'text') e.textContent = attrs[k];
-      else if (k === 'cls') e.className = attrs[k];
-      else if (k === 'on') Object.keys(attrs.on).forEach(function (ev) { e.addEventListener(ev, attrs.on[ev]); });
-      else e.setAttribute(k, attrs[k]);
-    });
-    (children || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+  const $ = (s, root = document) => root.querySelector(s);
+  const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+  const on = (target, event, fn) => (typeof target === 'string' ? $(target) : target).addEventListener(event, fn);
+  const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+  const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const commas = (s) => s.split(',').map((x) => x.trim()).filter(Boolean);
+  const fmt = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '');
+  const openInX = (text) => window.open('https://x.com/intent/tweet?text=' + encodeURIComponent(text), '_blank', 'noopener');
+
+  // el('div', { cls, text, on: { event: fn }, ...attributes }, [children])
+  function el(tag, { cls, text, on: events = {}, ...attrs } = {}, children = []) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    Object.entries(events).forEach(([name, fn]) => e.addEventListener(name, fn));
+    Object.entries(attrs).forEach(([name, value]) => e.setAttribute(name, value));
+    e.append(...children.filter(Boolean));
     return e;
   }
+  const button = (text, cls, click, more = {}) =>
+    el('button', { type: 'button', cls, text, ...more, on: { click, ...more.on } });
+
+  let toastTimer;
   function toast(msg, bad) {
-    var t = $('#toast');
+    const t = $('#toast');
     t.textContent = msg;
     t.style.borderColor = bad ? 'var(--bad)' : 'var(--line)';
     t.style.display = 'block';
-    clearTimeout(t._h);
-    t._h = setTimeout(function () { t.style.display = 'none'; }, 3500);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.style.display = 'none'; }, 3500);
   }
-  function api(path, method, body) {
-    var opts = { method: method || 'GET', headers: {}, credentials: 'same-origin' };
-    if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
-    return fetch(path, opts).then(function (r) {
-      return r.json().catch(function () { return {}; }).then(function (data) {
-        if (r.status === 401) { location.reload(); }
-        if (!r.ok) throw new Error(data.error || r.statusText);
-        return data;
+  const toastError = (e) => toast(e.message, true);
+
+  async function api(path, method = 'GET', data) {
+    const opts = { method, credentials: 'same-origin' };
+    if (data !== undefined) Object.assign(opts, { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    const r = await fetch(path, opts);
+    const result = await r.json().catch(() => ({}));
+    if (r.status === 401) location.reload();
+    if (!r.ok) throw new Error(result.error || r.statusText);
+    return result;
+  }
+  // Runs fn with the button switched off, and shows its error if it fails.
+  async function busy(btn, fn) {
+    const old = btn.textContent;
+    btn.disabled = true; btn.textContent = '…';
+    try { await fn(); } catch (e) { toastError(e); }
+    btn.disabled = false; btn.textContent = old;
+  }
+
+  // ---------- cover + wallpaper ----------
+  const images = { cover: '', wallpaper: '' };
+  function showImage(type, url, target, preview) {
+    images[type] = url || '';
+    $(target).style.backgroundImage = url ? `url(${url})` : '';
+    $(preview).src = images[type];
+    $(preview).style.borderStyle = url ? 'solid' : 'dashed';
+  }
+  function setCover(url) {
+    showImage('cover', url, '#coverBg', '#coverPreview');
+    $('header').classList.toggle('has-cover', !!url);
+    body.style.setProperty('--cr', url ? 250 / 800 : 0);
+  }
+  function setWallpaper(url) {
+    showImage('wallpaper', url, '#wall', '#wallPreview');
+    body.classList.toggle('has-wallpaper', !!url);
+    if (!url) return body.style.removeProperty('--wr');
+    // On a computer the column takes the picture's shape (kept within phone-like limits)
+    const img = new Image();
+    img.onload = () => body.style.setProperty('--wr', clamp(img.width / img.height, 0.5, 0.75));
+    img.src = url;
+  }
+  function setImages(persona) { setCover(persona.cover); setWallpaper(persona.wallpaper); }
+  // The wallpaper starts where the header ends
+  new ResizeObserver(() => body.style.setProperty('--head', $('header').offsetHeight + 'px')).observe($('header'));
+
+  // ---------- crop window ----------
+  let crop = null; // { opts, img, scale, boxW, boxH, x, y }
+  let drag = null; // last pointer position while dragging
+
+  function moveCrop(dx, dy) {
+    const { img, scale, boxW, boxH } = crop;
+    crop.x = clamp(crop.x + dx, boxW - img.width * scale, 0);
+    crop.y = clamp(crop.y + dy, boxH - img.height * scale, 0);
+    $('#cropImg').style.transform = `translate(${crop.x}px,${crop.y}px)`;
+  }
+  const closeCrop = () => $('#cropModal').classList.remove('open');
+
+  // opts: { type, title, hint, outW, outH, minW, shrink, done(url) }
+  function openCrop(file, opts) {
+    if (file.size > 10 * 1024 * 1024) return toast('File too large — max 10 MB');
+    const ratio = opts.outH / opts.outW, minH = Math.round(opts.minW * ratio);
+    const img = new Image();
+    img.onerror = () => toast("This file can't be opened as an image", true);
+    img.onload = () => {
+      const warn = $('#cropWarn'), box = $('#cropBox');
+      warn.hidden = img.width >= opts.minW && img.height >= minH;
+      warn.textContent = `Image is smaller than ${opts.minW}×${minH} px — it may appear blurry.`;
+      $('#cropTitle').textContent = opts.title;
+      $('#cropHint').textContent = 'Drag to reposition · ' + opts.hint;
+      // Same shape as the saved image; narrowed so tall crops fit on screen
+      box.style.aspectRatio = opts.outW + '/' + opts.outH;
+      box.style.width = `min(100%, ${60 / ratio}vh)`;
+      $('#cropModal').classList.add('open');
+      requestAnimationFrame(() => {
+        const boxW = box.clientWidth, boxH = boxW * ratio; // exact ratio, so the saved image is never stretched
+        const scale = Math.max(boxW / img.width, boxH / img.height);
+        const w = img.width * scale, h = img.height * scale;
+        crop = { opts, img, scale, boxW, boxH, x: (boxW - w) / 2, y: (boxH - h) / 2 };
+        $('#cropImg').src = img.src;
+        Object.assign($('#cropImg').style, { width: w + 'px', height: h + 'px' });
+        moveCrop(0, 0);
       });
+    };
+    const reader = new FileReader();
+    reader.onload = () => { img.src = reader.result; };
+    reader.readAsDataURL(file);
+  }
+
+  // The server takes up to 600 KB, so a very detailed photo gets a little more compression.
+  async function toJpeg(canvas, quality = 0.85) {
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
+    return blob.size > 590000 && quality > 0.4 ? toJpeg(canvas, quality - 0.1) : blob;
+  }
+  async function uploadImage(type, blob) {
+    const r = await fetch('/api/upload-image?type=' + type, { method: 'PUT', body: blob, headers: { 'Content-Type': 'image/jpeg' } });
+    if (!r.ok) throw new Error(r.status);
+    return (await r.json()).url;
+  }
+
+  on('#cropBox', 'pointerdown', (e) => {
+    if (!e.isPrimary || !crop) return;
+    drag = { x: e.clientX, y: e.clientY };
+    e.currentTarget.setPointerCapture(e.pointerId); // keeps following outside the box
+    e.preventDefault();
+  });
+  on('#cropBox', 'pointermove', (e) => {
+    if (!drag || !e.isPrimary) return;
+    moveCrop(e.clientX - drag.x, e.clientY - drag.y);
+    drag = { x: e.clientX, y: e.clientY };
+  });
+  on('#cropBox', 'lostpointercapture', () => { drag = null; });
+  on('#cropCancel', 'click', closeCrop);
+  on('#cropConfirm', 'click', async (e) => {
+    const { opts, img, scale, boxW, boxH, x, y } = crop;
+    const srcW = boxW / scale, srcH = boxH / scale, canvas = el('canvas');
+    // shrink: don't blow a small photo up, the browser does that just as well
+    canvas.width = opts.shrink ? Math.max(1, Math.round(Math.min(opts.outW, srcW))) : opts.outW;
+    canvas.height = Math.max(1, Math.round(canvas.width * opts.outH / opts.outW));
+    canvas.getContext('2d').drawImage(img, -x / scale, -y / scale, srcW, srcH, 0, 0, canvas.width, canvas.height);
+    const btn = e.currentTarget, old = btn.textContent;
+    btn.disabled = $('#cropCancel').disabled = true; btn.textContent = 'Saving…';
+    try {
+      opts.done(await uploadImage(opts.type, await toJpeg(canvas)));
+    } catch {
+      toast('Upload failed — try again');
+    }
+    closeCrop();
+    btn.disabled = $('#cropCancel').disabled = false; btn.textContent = old;
+  });
+
+  // Opens the crop window for the chosen file; options() is read at that moment.
+  function cropOnChoose(input, options) {
+    on(input, 'change', (e) => {
+      const file = e.target.files[0];
+      if (file) openCrop(file, options());
+      e.target.value = ''; // so the same file can be chosen again
     });
   }
-  function busy(btn, fn) {
-    var old = btn.textContent;
-    btn.disabled = true; btn.textContent = '…';
-    return Promise.resolve().then(fn).catch(function (e) { toast(e.message, true); })
-      .then(function () { btn.disabled = false; btn.textContent = old; });
-  }
-  function fmt(iso) { return iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : ''; }
-  function intentUrl(text) { return 'https://x.com/intent/tweet?text=' + encodeURIComponent(text); }
-  function openInX(text) { window.open(intentUrl(text), '_blank', 'noopener'); }
-  function counter(ta, out, warn) {
-    var n = ta.value.length;
-    out.textContent = n + ' / ' + MAX;
-    out.classList.toggle('over', n > MAX);
-    warn.hidden = n < MAX;
-    warn.classList.toggle('over', n > MAX);
-    warn.textContent = n < MAX ? '' : n === MAX ? '⚠ You\'ve reached X\'s limit of ' + MAX + ' characters.'
-      : '⚠ ' + (n - MAX) + ' over X\'s limit of ' + MAX + ' characters. Shorten it before saving or posting.';
-  }
-  function commas(s) { return s.split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
+  cropOnChoose('#coverFile', () => ({
+    type: 'cover', title: 'Crop cover photo', hint: '800×250 px banner', outW: 800, outH: 250, minW: 800, done: setCover,
+  }));
+  cropOnChoose('#wallFile', () => {
+    // On a phone: the exact shape of the space below the header. On a computer: a
+    // typical phone's, and the column then takes the shape of the picture.
+    const area = $('#wall');
+    const ratio = window.innerWidth < 640 ? area.clientHeight / area.clientWidth : 630 / 390;
+    return {
+      type: 'wallpaper', title: 'Crop wallpaper', hint: 'this is the space below the menu bar',
+      outW: 1080, outH: Math.round(1080 * ratio), minW: 540, shrink: true, done: setWallpaper,
+    };
+  });
+  on('#coverPreview', 'click', () => $('#coverFile').click());
+  on('#wallPreview', 'click', () => $('#wallFile').click());
+  on('#removeCover', 'click', () => setCover(''));
+  on('#removeWall', 'click', () => setWallpaper(''));
 
   // ---------- pages + ☰ menu ----------
+  const loaders = {}; // page name → function that loads it
+  const currentPage = () => $('#tabs .active').dataset.tab;
+
   function showMenu(open) {
-    if (open === document.body.classList.contains('menu-open')) return;
+    if (open === body.classList.contains('menu-open')) return;
     // Start (or end) the moving ☰ exactly on top of the one in the bar
-    var x = $('#menuClose'), from = $('#menuBtn .burger').getBoundingClientRect();
+    const x = $('#menuClose'), from = $('#menuBtn .burger').getBoundingClientRect();
     x.style.transition = 'none';
-    x.style.setProperty('--bx', (from.left - (x.offsetLeft + 10)) + 'px');
-    x.style.setProperty('--by', (from.top - (x.offsetTop + 14)) + 'px');
+    x.style.setProperty('--bx', from.left - (x.offsetLeft + 10) + 'px');
+    x.style.setProperty('--by', from.top - (x.offsetTop + 14) + 'px');
     x.getBoundingClientRect(); // apply the start position before the move begins
     x.style.transition = '';
-    document.body.classList.toggle('menu-open', open);
+    body.classList.toggle('menu-open', open);
     $('header').inert = $('main').inert = open; // keyboard and screen readers stay in the menu
     $('#menuBtn').setAttribute('aria-expanded', open);
     (open ? x : $('#menuBtn')).focus({ preventScroll: true });
   }
-  function pageBadge() {
-    var onQueue = $('#tabs .active').dataset.tab === 'queue';
-    $('#pageBadge').textContent = $('#qBadge').textContent;
-    $('#pageBadge').hidden = $('#qBadge').hidden || !onQueue;
+  // The queue count shows in the menu, and in the bar while on the Queue page.
+  function showCount() {
+    const n = state.counts?.pending || 0;
+    $('#qBadge').textContent = $('#pageBadge').textContent = n;
+    $('#qBadge').hidden = !n;
+    $('#pageBadge').hidden = !n || currentPage() !== 'queue';
   }
-  $('#menuBtn').addEventListener('click', function () { showMenu(true); });
-  $('#menuClose').addEventListener('click', function () { showMenu(false); });
-  $('#menu').addEventListener('click', function (e) { if (!e.target.closest('button')) showMenu(false); });
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape' && document.body.classList.contains('menu-open')) showMenu(false);
-  });
-  var loaders = {};
-  document.querySelectorAll('#tabs button').forEach(function (b) {
-    b.addEventListener('click', function () {
-      document.querySelectorAll('#tabs button').forEach(function (x) { x.classList.toggle('active', x === b); });
-      document.querySelectorAll('main section').forEach(function (s) { s.classList.toggle('active', s.id === b.dataset.tab); });
-      $('#pageName').textContent = b.firstChild.textContent;
-      pageBadge();
-      showMenu(false);
-      if (loaders[b.dataset.tab]) loaders[b.dataset.tab]();
-    });
-  });
+  on('#menuBtn', 'click', () => showMenu(true));
+  on('#menuClose', 'click', () => showMenu(false));
+  on('#menu', 'click', (e) => { if (!e.target.closest('button')) showMenu(false); });
+  on(document, 'keydown', (e) => { if (e.key === 'Escape') showMenu(false); });
+  $$('#tabs button').forEach((tab) => on(tab, 'click', () => {
+    $$('#tabs button').forEach((t) => t.classList.toggle('active', t === tab));
+    $$('main section').forEach((s) => s.classList.toggle('active', s.id === tab.dataset.tab));
+    $('#pageName').textContent = tab.firstChild.textContent;
+    showCount();
+    showMenu(false);
+    loaders[tab.dataset.tab]?.();
+  }));
 
   // ---------- status + master switch ----------
   function ampm(min) {
-    var h = Math.floor(min / 60) % 24;
-    return (h % 12 || 12) + ':' + String(min % 60).padStart(2, '0') + (h < 12 ? ' AM' : ' PM');
+    const h = Math.floor(min / 60) % 24;
+    return `${h % 12 || 12}:${String(min % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
   }
   function nextSlot(win) {
-    var start = win.start.split(':'), end = win.end.split(':');
-    var s = +start[0] * 60 + (+start[1] || 0), e = +end[0] * 60 + (+end[1] || 0);
-    var now = new Date(Date.now() + win.offset_min * 60000);
-    var m = now.getUTCHours() * 60 + now.getUTCMinutes();
-    var next = Math.floor(m / 30) * 30 + 30;
-    if (m < s) next = s;
-    return next >= e ? { day: ' tomorrow', time: ampm(s) } : { day: '', time: ampm(next) };
+    const minutes = (hhmm) => { const [h, m] = hhmm.split(':'); return +h * 60 + (+m || 0); };
+    const start = minutes(win.start), now = new Date(Date.now() + win.offset_min * 60000);
+    const m = now.getUTCHours() * 60 + now.getUTCMinutes();
+    const next = m < start ? start : Math.floor(m / 30) * 30 + 30;
+    return next >= minutes(win.end) ? { day: ' tomorrow', time: ampm(start) } : { day: '', time: ampm(next) };
   }
   function renderState(s) {
     state = s;
-    document.body.classList.toggle('paused', s.paused);
+    body.classList.toggle('paused', s.paused);
     $('#masterLabel').textContent = s.paused ? 'Pause' : 'Live';
-    var pending = (s.counts && s.counts.pending) || 0;
-    var badge = $('#qBadge');
-    badge.hidden = !pending; badge.textContent = pending;
-    pageBadge();
+    showCount();
     // Middle of the title bar: the timer. Two pieces, so a narrow screen breaks between them.
-    var timer = $('#status');
-    timer.textContent = '';
-    if (s.paused) timer.textContent = 'No drafts until you resume';
+    if (s.paused) $('#status').textContent = 'No drafts until you resume';
     else {
-      var slot = nextSlot(s.window);
-      timer.appendChild(el('span', { text: 'Next draft' + slot.day }));
-      timer.appendChild(document.createTextNode(' '));
-      timer.appendChild(el('span', { text: slot.time + ' [IST] · ' + s.next_lane }));
+      const slot = nextSlot(s.window);
+      $('#status').replaceChildren(
+        el('span', { text: 'Next draft' + slot.day }), ' ', el('span', { text: `${slot.time} [IST] · ${s.next_lane}` }),
+      );
     }
     // Warnings go on their own line below
-    var parts = [];
-    if (s.mock) parts.push('TEST MODE (mock AI)');
-    if (!s.paused && s.backlog) parts.push('Catching up: ' + s.backlog + ' missed draft' + (s.backlog === 1 ? '' : 's') + ' left');
-    if (!s.mock && !s.keys.groq) parts.push('⚠ Groq key missing');
-    if (!s.mock && !s.keys.openrouter) parts.push('⚠ OpenRouter key missing');
-    if (s.last_run && !s.last_run.ok) parts.push('⚠ Last run failed (see Activity)');
-    $('#alerts').textContent = parts.join('  ·  ');
+    $('#alerts').textContent = [
+      s.mock && 'TEST MODE (mock AI)',
+      !s.paused && s.backlog && `Catching up: ${plural(s.backlog, 'missed draft')} left`,
+      !s.mock && !s.keys.groq && '⚠ Groq key missing',
+      !s.mock && !s.keys.openrouter && '⚠ OpenRouter key missing',
+      s.last_run && !s.last_run.ok && '⚠ Last run failed (see Activity)',
+    ].filter(Boolean).join('  ·  ');
   }
-  function loadState() { return api('/api/state').then(renderState).catch(function (e) { $('#alerts').textContent = e.message; }); }
+  const loadState = () => api('/api/state').then(renderState).catch((e) => { $('#alerts').textContent = e.message; });
 
-  $('#master').addEventListener('click', function () {
-    var b = this;
-    var goingTo = !state.paused;
-    if (goingTo && !confirm('Pause everything?\n\nNo AI drafts will be written, and approving or posting is locked until you resume.')) return;
-    b.disabled = true;
-    api('/api/pause', 'POST', { paused: goingTo })
-      .then(function (r) {
-        var missed = r.backlog ? ' Writing ' + r.backlog + ' missed draft' + (r.backlog === 1 ? '' : 's') + ', about one a minute.' : '';
-        toast(goingTo ? 'Paused. Everything stopped.' : 'Resumed.' + missed);
-        return loadState();
-      })
-      .catch(function (e) { toast(e.message, true); })
-      .then(function () { b.disabled = false; });
+  on('#master', 'click', async (e) => {
+    const btn = e.currentTarget, paused = !state.paused;
+    if (paused && !confirm('Pause everything?\n\nNo AI drafts will be written, and approving or posting is locked until you resume.')) return;
+    btn.disabled = true;
+    try {
+      const { backlog } = await api('/api/pause', 'POST', { paused });
+      const missed = backlog ? ` Writing ${plural(backlog, 'missed draft')}, about one a minute.` : '';
+      toast(paused ? 'Paused. Everything stopped.' : 'Resumed.' + missed);
+      await loadState();
+    } catch (err) { toastError(err); }
+    btn.disabled = false;
   });
 
   // ---------- draft cards ----------
-  function draftCard(d, mode) {
-    var card = el('div', { cls: 'card' });
-    var textEl = el('div', { cls: 'text', text: d.text });
-    card.appendChild(textEl);
-    if (d.reason) card.appendChild(el('div', { cls: 'reason' + (d.status === 'blocked' ? ' bad' : ''), text: d.reason }));
-    var meta = el('div', { cls: 'meta' }, [
-      el('span', { cls: 'lane ' + d.lane, text: d.lane === 'mine' ? 'user' : d.lane }),
-      el('span', { text: d.text.length + ' chars' }),
-      el('span', { text: mode === 'posted' ? 'opened in X ' + fmt(d.posted_at) : fmt(d.created_at) }),
-    ]);
-    card.appendChild(meta);
-    var row = el('div', { cls: 'row' });
-    card.appendChild(row);
+  // Shows the length, and a warning label from 280 characters on.
+  function counter(ta, out, warn) {
+    const over = ta.value.length - MAX;
+    out.textContent = `${ta.value.length} / ${MAX}`;
+    out.classList.toggle('over', over > 0);
+    warn.classList.toggle('over', over > 0);
+    warn.hidden = over < 0;
+    warn.textContent = over < 0 ? '' : over === 0 ? `⚠ You've reached X's limit of ${MAX} characters.`
+      : `⚠ ${over} over X's limit of ${MAX} characters. Shorten it before saving or posting.`;
+  }
 
-    if (mode === 'queue') {
-      row.appendChild(el('button', { cls: 'b op post-x', text: 'X', title: 'Open in X', 'aria-label': 'Open in X', on: { click: function () {
+  function draftCard(d, mode) {
+    const url = '/api/drafts/' + d.id;
+    // Sends the request, then takes the card off this page.
+    const send = async (action, msg, method = 'POST') => {
+      await api(url + action, method, {});
+      card.remove();
+      loadState();
+      if (msg) toast(msg);
+    };
+    const buttons = {
+      post: () => button('X', 'b op post-x', () => {
         if (state.paused) return;
         if (d.text.length > MAX) return toast('Over 280 characters: edit first', true);
         openInX(d.text); // must happen right on the click, or the browser blocks the new tab
-        api('/api/drafts/' + d.id + '/post', 'POST', {}).then(function () { card.remove(); refreshCounts(); })
-          .catch(function (e) { toast(e.message, true); });
-      } } }));
-      row.appendChild(el('button', { cls: 'b sec op', text: 'Edit', on: { click: function () { editMode(card, d); } } }));
-      row.appendChild(el('button', { cls: 'b bad op', text: 'Reject', on: { click: function (ev) {
-        busy(ev.target, function () { return api('/api/drafts/' + d.id + '/reject', 'POST', {}).then(function () { card.remove(); refreshCounts(); }); });
-      } } }));
-    } else if (mode === 'posted' || (mode === 'archive' && d.status === 'rejected')) {
-      row.appendChild(el('button', { cls: 'b sec op', text: 'Move back to queue', on: { click: function (ev) {
-        busy(ev.target, function () { return api('/api/drafts/' + d.id + '/restore', 'POST', {}).then(function () { card.remove(); refreshCounts(); toast('Back in the queue'); }); });
-      } } }));
-    }
-    if (mode === 'archive') {
-      row.appendChild(el('button', { cls: 'b bad op', text: 'Delete', on: { click: function (ev) {
-        if (!window.confirm('Delete this draft for good?')) return;
-        busy(ev.target, function () { return api('/api/drafts/' + d.id, 'DELETE', {}).then(function () { card.remove(); toast('Deleted'); }); });
-      } } }));
-    }
-    if (mode === 'archive') meta.insertBefore(el('span', { text: d.status }), meta.firstChild.nextSibling);
+        send('/post').catch(toastError);
+      }, { title: 'Open in X', 'aria-label': 'Open in X' }),
+      edit: () => button('Edit', 'b sec op', () => editMode(card, d)),
+      reject: () => button('Reject', 'b bad op', (e) => busy(e.target, () => send('/reject'))),
+      restore: () => button('Move back to queue', 'b sec op', (e) => busy(e.target, () => send('/restore', 'Back in the queue'))),
+      remove: () => button('Delete', 'b bad op', (e) => {
+        if (confirm('Delete this draft for good?')) busy(e.target, () => send('', 'Deleted', 'DELETE'));
+      }),
+    };
+    const shown = {
+      queue: ['post', 'edit', 'reject'],
+      posted: ['restore'],
+      archive: d.status === 'rejected' ? ['restore', 'remove'] : ['remove'],
+    }[mode];
+    const card = el('div', { cls: 'card' }, [
+      el('div', { cls: 'text', text: d.text }),
+      d.reason && el('div', { cls: 'reason' + (d.status === 'blocked' ? ' bad' : ''), text: d.reason }),
+      el('div', { cls: 'meta' }, [
+        el('span', { cls: 'lane ' + d.lane, text: d.lane === 'mine' ? 'user' : d.lane }),
+        mode === 'archive' && el('span', { text: d.status }),
+        el('span', { text: d.text.length + ' chars' }),
+        el('span', { text: mode === 'posted' ? 'opened in X ' + fmt(d.posted_at) : fmt(d.created_at) }),
+      ]),
+      el('div', { cls: mode === 'queue' ? 'row three' : 'row' }, shown.map((name) => buttons[name]())),
+    ]);
     return card;
   }
 
   function editMode(card, d) {
-    card.textContent = '';
-    var ta = el('textarea', {});
+    const ta = el('textarea'), count = el('span', { cls: 'count' }), warn = el('div', { cls: 'limit', role: 'status' });
+    const update = () => counter(ta, count, warn);
+    const close = (saved) => card.replaceWith(draftCard(saved, 'queue'));
     ta.value = d.text;
-    var cnt = el('span', { cls: 'count' });
-    var warn = el('div', { cls: 'limit', role: 'status' });
-    ta.addEventListener('input', function () { counter(ta, cnt, warn); });
-    counter(ta, cnt, warn);
-    card.appendChild(ta);
-    card.appendChild(warn);
-    card.appendChild(el('div', { cls: 'row' }, [cnt]));
-    card.appendChild(el('div', { cls: 'row' }, [
-      el('button', { cls: 'b op', text: 'Save', on: { click: function (ev) {
-        busy(ev.target, function () {
-          return api('/api/drafts/' + d.id, 'PUT', { text: ta.value }).then(function (nd) {
-            card.replaceWith(draftCard(nd, 'queue'));
-          });
-        });
-      } } }),
-      el('button', { cls: 'b sec', text: 'Cancel', on: { click: function () { card.replaceWith(draftCard(d, 'queue')); } } }),
+    on(ta, 'input', update);
+    update();
+    card.replaceChildren(ta, warn, el('div', { cls: 'row' }, [count]), el('div', { cls: 'row three' }, [
+      button('Save', 'b op', (e) => busy(e.target, async () => close(await api('/api/drafts/' + d.id, 'PUT', { text: ta.value })))),
+      button('Cancel', 'b sec', () => close(d)),
     ]));
     ta.focus();
   }
 
-  function fillList(container, items, mode, emptyText) {
-    container.textContent = '';
-    if (!items.length) { container.appendChild(el('div', { cls: 'empty', text: emptyText })); return; }
-    items.forEach(function (d) { container.appendChild(draftCard(d, mode)); });
+  // ---------- lists ----------
+  // Shows one element per item, or the message if there are none.
+  function fillList(box, items, emptyText, toElement) {
+    $(box).replaceChildren(...(items.length ? items.map(toElement) : [el('div', { cls: 'empty', text: emptyText })]));
   }
+  const draftList = (mode, status, emptyText) => async () =>
+    fillList(`#${mode}List`, await api('/api/drafts?status=' + status), emptyText, (d) => draftCard(d, mode));
+  loaders.queue = draftList('queue', 'pending', 'Queue is empty. New drafts arrive every 30 minutes (10:00 am to midnight IST).');
+  loaders.posted = draftList('posted', 'posted', 'Nothing opened in X yet.');
+  loaders.archive = draftList('archive', 'archive', 'Nothing blocked or rejected.');
+  loaders.activity = async () => fillList('#runsList', await api('/api/runs'), 'No activity yet.', (r) => el('div', { cls: 'log' }, [
+    el('b', { cls: r.ok ? 'ok' : 'bad', text: r.ok ? '✓ ' : '✗ ' }),
+    [fmt(r.at), r.kind, ...(r.lane ? [r.lane] : []), r.detail || ''].join(' · '),
+  ]));
 
-  loaders.queue = function () {
-    return api('/api/drafts?status=pending').then(function (list) { fillList($('#queueList'), list, 'queue', 'Queue is empty. New drafts arrive every 30 minutes (10:00 am to midnight IST).'); });
-  };
-  loaders.posted = function () {
-    return api('/api/drafts?status=posted').then(function (list) { fillList($('#postedList'), list, 'posted', 'Nothing opened in X yet.'); });
-  };
-  loaders.archive = function () {
-    return api('/api/drafts?status=archive').then(function (list) { fillList($('#archiveList'), list, 'archive', 'Nothing blocked or rejected.'); });
-  };
-  $('#clearArchive').addEventListener('click', function () {
-    if (state.paused) return;
-    if (!window.confirm('Delete every blocked and rejected draft for good?')) return;
-    var b = this;
-    busy(b, function () {
-      return api('/api/archive/clear', 'POST', {}).then(function (r) {
-        toast('Cleared ' + r.removed + ' draft' + (r.removed === 1 ? '' : 's'));
-        return loaders.archive();
-      });
+  on('#clearArchive', 'click', (e) => {
+    if (state.paused || !confirm('Delete every blocked and rejected draft for good?')) return;
+    busy(e.target, async () => {
+      const { removed } = await api('/api/archive/clear', 'POST', {});
+      toast('Cleared ' + plural(removed, 'draft'));
+      await loaders.archive();
     });
   });
-  loaders.activity = function () {
-    return api('/api/runs').then(function (runs) {
-      var box = $('#runsList'); box.textContent = '';
-      if (!runs.length) return box.appendChild(el('div', { cls: 'empty', text: 'No activity yet.' }));
-      runs.forEach(function (r) {
-        box.appendChild(el('div', { cls: 'log' }, [
-          el('b', { cls: r.ok ? 'ok' : 'bad', text: r.ok ? '✓ ' : '✗ ' }),
-          fmt(r.at) + ' · ' + r.kind + (r.lane ? ' · ' + r.lane : '') + ' · ' + (r.detail || ''),
-        ]));
-      });
-    });
-  };
-  function refreshCounts() { loadState(); }
 
-  // ---------- generate now ----------
-  function gen(lane, btn) {
-    busy(btn, function () {
-      return api('/api/generate', 'POST', { lane: lane }).then(function (d) {
-        toast(d.status === 'blocked' ? 'Draft blocked by safety filter (see Blocked tab)' : 'New ' + lane + ' draft added', d.status === 'blocked');
-        loaders.queue(); loadState();
-      });
-    });
-  }
-  $('#draftToggle').addEventListener('click', function () {
-    var open = this.parentNode.classList.toggle('open');
-    this.setAttribute('aria-expanded', open);
+  // ---------- + Draft ----------
+  on('#draftToggle', 'click', (e) => {
+    e.target.setAttribute('aria-expanded', e.target.parentNode.classList.toggle('open'));
   });
-  $('#genNormal').addEventListener('click', function () { gen('normal', this); });
-  $('#genSpicy').addEventListener('click', function () { gen('spicy', this); });
+  [['#genNormal', 'normal'], ['#genSpicy', 'spicy']].forEach(([id, lane]) => on(id, 'click', (e) => busy(e.target, async () => {
+    const blocked = (await api('/api/generate', 'POST', { lane })).status === 'blocked';
+    toast(blocked ? 'Draft blocked by safety filter (see Blocked & rejected)' : `New ${lane} draft added`, blocked);
+    loaders.queue();
+    loadState();
+  })));
 
-  // ---------- compose ----------
-  var draft = $('#draft');
-  function countDraft() { counter(draft, $('#draftCount'), $('#draftWarn')); }
-  draft.addEventListener('input', countDraft);
-  $('#saveDraft').addEventListener('click', function () {
-    var b = this;
-    busy(b, function () {
-      return api('/api/drafts', 'POST', { text: draft.value }).then(function () {
-        draft.value = ''; countDraft(); toast('Saved to queue'); loadState();
-      });
-    });
-  });
-  $('#postNow').addEventListener('click', function () {
-    var text = draft.value.trim();
+  // ---------- write ----------
+  const draft = $('#draft');
+  const countDraft = () => counter(draft, $('#draftCount'), $('#draftWarn'));
+  function draftDone(msg) { draft.value = ''; countDraft(); toast(msg); loadState(); }
+  on(draft, 'input', countDraft);
+  on('#saveDraft', 'click', (e) => busy(e.target, async () => {
+    await api('/api/drafts', 'POST', { text: draft.value });
+    draftDone('Saved to queue');
+  }));
+  on('#postNow', 'click', async () => {
+    const text = draft.value.trim();
     if (state.paused || !text) return;
     if (text.length > MAX) return toast('Over 280 characters', true);
     openInX(text); // open first, on the click
-    api('/api/drafts', 'POST', { text: text })
-      .then(function (d) { return api('/api/drafts/' + d.id + '/post', 'POST', {}); })
-      .then(function () { draft.value = ''; countDraft(); toast('Opened in X and saved to Posted'); loadState(); })
-      .catch(function (e) { toast(e.message, true); });
+    try {
+      const { id } = await api('/api/drafts', 'POST', { text });
+      await api(`/api/drafts/${id}/post`, 'POST', {});
+      draftDone('Opened in X and saved to Posted');
+    } catch (e) { toastError(e); }
   });
 
-  // ---------- persona ----------
-  // Sample tweets: one field per tweet, + Add tweet, × to remove.
-  var MAX_SAMPLES = 30;
+  // ---------- persona: sample tweets ----------
+  // One field per tweet, + Add tweet, × to remove.
+  // keepFocus: the field stays focused, so tapping a button doesn't end editing first.
+  const keepFocus = { pointerdown: (e) => e.preventDefault(), mousedown: (e) => e.preventDefault() };
+  const sampleFields = (lane) => $$(`#s_${lane} textarea`);
+  const readSamples = (lane) => sampleFields(lane).map((ta) => ta.value.trim()).filter(Boolean);
+  // Two sample tweets are the same if only capitals or spacing differ.
+  const sampleKey = (t) => t.trim().replace(/\s+/g, ' ').toLowerCase();
+
   // Grows with the text; never shrinks below a height the user dragged it to.
   function grow(ta) {
     if (!ta.offsetParent) return;
     ta.style.height = 'auto';
-    var h = Math.max(ta.scrollHeight + 2, +ta.dataset.manual || 0);
+    const h = Math.max(ta.scrollHeight + 2, +ta.dataset.manual || 0);
     ta.style.height = h + 'px';
     ta.dataset.auto = h;
   }
-  // Two sample tweets are the same if only capitals or spacing differ.
-  function sampleKey(t) { return t.trim().replace(/\s+/g, ' ').toLowerCase(); }
+  function sampleCount(lane) {
+    const n = sampleFields(lane).length;
+    $('#c_' + lane).textContent = `(${n} / ${MAX_SAMPLES})`;
+    $(`.addS[data-lane="${lane}"]`).disabled = n >= MAX_SAMPLES;
+  }
+  const endEditing = (box) => { if (!$('.srow.editing', box)) box.classList.remove('editing'); };
   // Removes repeated sample fields (the first one stays). Returns a note for the message.
   function dropDuplicates() {
-    var removed = 0;
-    ['normal', 'spicy'].forEach(function (lane) {
-      var box = $('#s_' + lane), seen = new Set();
-      Array.prototype.forEach.call(box.querySelectorAll('.srow'), function (row) {
-        var key = sampleKey(row.querySelector('textarea').value);
-        if (!key) return;
-        if (seen.has(key)) { row.remove(); removed++; }
+    let removed = 0;
+    LANES.forEach((lane) => {
+      const box = $('#s_' + lane), seen = new Set();
+      $$('.srow', box).forEach((row) => {
+        const key = sampleKey($('textarea', row).value);
+        if (key && seen.has(key)) { row.remove(); removed++; }
         seen.add(key);
       });
-      if (!box.querySelector('.srow.editing')) box.classList.remove('editing');
+      endEditing(box);
       sampleCount(lane);
     });
     return removed ? ' (duplicate removed)' : '';
   }
   // Names the saved entries that "Never write about" keeps out of drafts.
-  function skippedNote(r) {
-    var list = (r && r.skipped) || [];
-    if (!list.length) return '';
-    var names = list.slice(0, 3).map(function (t) { return '"' + (t.length > 30 ? t.slice(0, 30) + '…' : t) + '"'; });
-    return '. Not used (Never write about): ' + names.join(', ') + (list.length > 3 ? ' and ' + (list.length - 3) + ' more' : '');
+  function skippedNote({ skipped = [] }) {
+    if (!skipped.length) return '';
+    const names = skipped.slice(0, 3).map((t) => `"${t.length > 30 ? t.slice(0, 30) + '…' : t}"`);
+    const more = skipped.length > 3 ? ` and ${skipped.length - 3} more` : '';
+    return `. Not used (Never write about): ${names.join(', ')}${more}`;
   }
-  function saveSamples(msg) {
-    var note = dropDuplicates();
-    return api('/api/settings', 'PUT', { samples: { normal: readSamples('normal'), spicy: readSamples('spicy') } })
-      .then(function (r) { toast(msg + note + skippedNote(r)); });
+  // Saves the samples, plus any other settings given.
+  async function saveSettings(msg, more = {}) {
+    const note = dropDuplicates();
+    const samples = { normal: readSamples('normal'), spicy: readSamples('spicy') };
+    toast(msg + note + skippedNote(await api('/api/settings', 'PUT', { ...more, samples })));
   }
-  function sampleCount(lane) {
-    var n = document.querySelectorAll('#s_' + lane + ' textarea').length;
-    $('#c_' + lane).textContent = '(' + n + ' / ' + MAX_SAMPLES + ')';
-    document.querySelector('.addS[data-lane="' + lane + '"]').disabled = n >= MAX_SAMPLES;
-  }
-  function addSample(lane, text, focus) {
-    var box = $('#s_' + lane);
-    if (box.querySelectorAll('textarea').length >= MAX_SAMPLES) return;
-    var ta = el('textarea', { rows: '1', placeholder: 'Write a sample tweet', 'aria-label': lane + ' sample tweet', on: {
-      input: function () { grow(ta); },
+
+  function addSample(lane, text = '', focus = false) {
+    const box = $('#s_' + lane);
+    if (sampleFields(lane).length >= MAX_SAMPLES) return;
+    const ta = el('textarea', { rows: 1, placeholder: 'Write a sample tweet', 'aria-label': lane + ' sample tweet', on: {
+      input: () => grow(ta),
       // Dragging the corner handle: remember the new height so typing doesn't undo it.
-      pointerup: function () { if (Math.abs(ta.offsetHeight - (+ta.dataset.auto || 0)) > 2) ta.dataset.manual = ta.offsetHeight; },
+      pointerup: () => { if (Math.abs(ta.offsetHeight - (+ta.dataset.auto || 0)) > 2) ta.dataset.manual = ta.offsetHeight; },
     } });
-    ta.value = text || '';
-    // Save and Clear show only while this field is being edited. pointerdown keeps
-    // the focus in the field, so tapping them doesn't end editing first.
-    var keep = function (e) { e.preventDefault(); };
-    var saveBtn = el('button', { type: 'button', cls: 'b', text: 'Save', on: { pointerdown: keep, mousedown: keep, click: function () {
-      busy(saveBtn, function () { return saveSamples('Samples saved').then(function () { ta.blur(); }); });
-    } } });
-    var clearBtn = el('button', { type: 'button', cls: 'b sec', text: 'Clear', on: { pointerdown: keep, mousedown: keep, click: function () {
-      ta.value = ''; delete ta.dataset.manual; grow(ta); ta.focus();
-    } } });
-    var row = el('div', { cls: 'srow' }, [
-      el('div', { cls: 'sbox' }, [ta, el('div', { cls: 'sedit' }, [saveBtn, clearBtn])]),
-      el('button', { type: 'button', cls: 'x', title: 'Remove', 'aria-label': 'Remove this sample', text: '×', on: { click: function () {
-        var had = ta.value.trim() !== '';
+    ta.value = text;
+    const row = el('div', { cls: 'srow', on: {
+      // Save and Clear show only while this field is being edited.
+      focusin: () => { row.classList.add('editing'); box.classList.add('editing'); },
+      focusout: (e) => {
+        if (row.contains(e.relatedTarget)) return;
+        row.classList.remove('editing');
+        endEditing(box);
+      },
+    } }, [
+      el('div', { cls: 'sbox' }, [ta, el('div', { cls: 'sedit' }, [
+        button('Save', 'b', (e) => busy(e.target, async () => { await saveSettings('Samples saved'); ta.blur(); }), { on: keepFocus }),
+        button('Clear', 'b sec', () => { ta.value = ''; delete ta.dataset.manual; grow(ta); ta.focus(); }, { on: keepFocus }),
+      ])]),
+      button('×', 'x', () => {
         row.remove();
-        if (!box.querySelector('textarea')) addSample(lane, '', false);
+        if (!sampleFields(lane).length) addSample(lane);
         sampleCount(lane);
-        if (had) saveSamples('Sample removed');
-      } } }),
+        if (ta.value.trim()) saveSettings('Sample removed').catch(toastError);
+      }, { title: 'Remove', 'aria-label': 'Remove this sample' }),
     ]);
-    row.addEventListener('focusin', function () {
-      row.classList.add('editing'); box.classList.add('editing');
-    });
-    row.addEventListener('focusout', function (e) {
-      if (row.contains(e.relatedTarget)) return;
-      row.classList.remove('editing');
-      if (!box.querySelector('.srow.editing')) box.classList.remove('editing');
-    });
-    box.appendChild(row);
+    box.append(row);
     grow(ta);
     sampleCount(lane);
     if (focus) ta.focus();
   }
   function fillSamples(lane, list) {
-    $('#s_' + lane).textContent = '';
-    (list && list.length ? list : ['']).forEach(function (t) { addSample(lane, t, false); });
+    $('#s_' + lane).replaceChildren();
+    (list?.length ? list : ['']).forEach((t) => addSample(lane, t));
   }
-  function readSamples(lane) {
-    return Array.prototype.map.call(document.querySelectorAll('#s_' + lane + ' textarea'), function (ta) { return ta.value.trim(); }).filter(Boolean);
-  }
-  Array.prototype.forEach.call(document.querySelectorAll('.addS'), function (b) {
-    b.addEventListener('click', function () { addSample(b.dataset.lane, '', true); });
-  });
-  window.addEventListener('resize', function () { Array.prototype.forEach.call(document.querySelectorAll('.samples textarea'), grow); });
+  $$('.addS').forEach((b) => on(b, 'click', () => addSample(b.dataset.lane, '', true)));
+  on(window, 'resize', () => $$('.samples textarea').forEach(grow));
 
-  // Hashtags: a space, comma or Enter turns what you typed into a chip, and
-  // pasted words all become chips. The # is added if it's missing.
+  // ---------- persona: hashtags ----------
+  // A space, comma or Enter turns what you typed into a chip, and pasted words
+  // all become chips. The # is added if it's missing.
   // Touching or hovering a chip shows the × that removes it.
-  var MAX_TAGS = 50; // same limit as the server
-  function tagTexts(input) {
-    return Array.prototype.map.call(input.parentNode.querySelectorAll('.tag'), function (t) { return t.firstChild.textContent; });
-  }
+  const tagTexts = (input) => $$('.tag', input.parentNode).map((t) => t.firstChild.textContent);
   function addTag(input, word) {
-    var have = tagTexts(input);
+    const have = tagTexts(input);
     // X allows only letters, numbers and _ in a hashtag, with at least one letter.
-    var clean = word.replace(/[^\p{L}\p{M}\p{N}_]/gu, '');
-    if (!/\p{L}/u.test(clean)) return toast('Skipped "' + word + '": a hashtag needs a letter', true);
-    var text = ('#' + clean).slice(0, 60);
-    if (have.some(function (t) { return t.toLowerCase() === text.toLowerCase(); })) return;
-    if (have.length >= MAX_TAGS) return toast('Up to ' + MAX_TAGS + ' hashtags per box', true);
-    var chip = el('span', { cls: 'tag', tabindex: '0' }, [text]);
-    // preventDefault keeps the chip focused, so the × doesn't vanish before the click lands.
-    var keep = function (e) { e.preventDefault(); };
-    chip.appendChild(el('button', { type: 'button', 'aria-label': 'Remove ' + text, text: '×', on: {
-      pointerdown: keep, mousedown: keep, click: function () { chip.remove(); },
-    } }));
-    input.parentNode.insertBefore(chip, input);
+    const clean = word.replace(/[^\p{L}\p{M}\p{N}_]/gu, '');
+    if (!/\p{L}/u.test(clean)) return toast(`Skipped "${word}": a hashtag needs a letter`, true);
+    const text = ('#' + clean).slice(0, 60);
+    if (have.some((t) => t.toLowerCase() === text.toLowerCase())) return;
+    if (have.length >= MAX_TAGS) return toast(`Up to ${MAX_TAGS} hashtags per box`, true);
+    const chip = el('span', { cls: 'tag', tabindex: 0 }, [
+      text, button('×', '', () => chip.remove(), { 'aria-label': 'Remove ' + text, on: keepFocus }),
+    ]);
+    input.before(chip);
   }
   // Turns the typed text into chips. keepLast leaves the unfinished word in the input.
-  function commitTags(input, keepLast, text) {
-    var parts = (text === undefined ? input.value : text).split(/[\s,]+/);
-    var rest = keepLast ? parts.pop() : '';
-    parts.join('#').split('#').filter(Boolean).forEach(function (t) { addTag(input, t); });
+  function commitTags(input, keepLast = false, text = input.value) {
+    const parts = text.split(/[\s,]+/), rest = keepLast ? parts.pop() : '';
+    parts.join('#').split('#').filter(Boolean).forEach((t) => addTag(input, t));
     input.value = rest;
   }
-  function fillTags(input, list) {
-    Array.prototype.forEach.call(input.parentNode.querySelectorAll('.tag'), function (t) { t.remove(); });
-    input.value = '';
-    (list || []).join(' ').split(/[\s,#]+/).filter(Boolean).forEach(function (t) { addTag(input, t); });
+  function fillTags(input, list = []) {
+    $$('.tag', input.parentNode).forEach((t) => t.remove());
+    commitTags(input, false, list.join(' '));
   }
   function readTags(input) { commitTags(input); return tagTexts(input); }
-  Array.prototype.forEach.call(document.querySelectorAll('.tagbox'), function (box) {
-    var input = box.querySelector('input');
+
+  $$('.tagbox').forEach((box) => {
+    const input = $('input', box);
     // Phone keyboards don't report which key was pressed, so watch the text itself.
-    input.addEventListener('input', function () { commitTags(input, true); });
+    on(input, 'input', () => commitTags(input, true));
     // Read the clipboard directly: a one-line input would mangle pasted line breaks.
-    input.addEventListener('paste', function (e) {
+    on(input, 'paste', (e) => {
       e.preventDefault();
       // Joined here, not in input.value, which would drop the line breaks.
       commitTags(input, false, input.value + ' ' + e.clipboardData.getData('text'));
     });
-    input.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); commitTags(input); }
-    });
-    input.addEventListener('blur', function () { commitTags(input); });
-    box.addEventListener('click', function (e) { if (e.target === box) input.focus(); });
+    on(input, 'keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); commitTags(input); } });
+    on(input, 'blur', () => commitTags(input));
+    on(box, 'click', (e) => { if (e.target === box) input.focus(); });
   });
-  Array.prototype.forEach.call(document.querySelectorAll('.clearTags'), function (b) {
-    b.addEventListener('click', function () {
-      var input = document.getElementById(b.dataset.for);
-      if (!tagTexts(input).length && !input.value) return;
-      if (window.confirm('Remove all hashtags from this box?')) fillTags(input, []);
-    });
-  });
+  $$('.clearTags').forEach((b) => on(b, 'click', () => {
+    const input = $('#' + b.dataset.for);
+    if (!tagTexts(input).length && !input.value) return;
+    if (confirm('Remove all hashtags from this box?')) fillTags(input);
+  }));
 
-  $('#coverFile').addEventListener('change', function () {
-    var f = this.files[0]; if (!f) return;
-    openCrop(f, { title: 'Crop cover photo', hint: '800×250 px banner', button: 'Crop & save',
-      outW: 800, outH: 250, minW: 800, minH: 250,
-      save: function (blob) { return uploadImage('cover', blob).then(setCover); },
-      cancel: function () {} });
-    this.value = '';
-  });
-  $('#coverPreview').addEventListener('click', function () { $('#coverFile').click(); });
-  $('#removeCover').addEventListener('click', function () { setCover(''); });
-
-  $('#wallFile').addEventListener('change', function () {
-    var f = this.files[0]; if (!f) return;
-    this.value = '';
-    // On a phone: the exact shape of the space below the header. On a computer: a
-    // typical phone's, and the column then takes the shape of the picture.
-    var area = $('#wall'), phone = window.innerWidth < 640;
-    var ratio = phone ? area.clientHeight / area.clientWidth : 630 / 390;
-    openCrop(f, { title: 'Crop wallpaper', hint: 'this is the space below the menu bar', button: 'Crop & save',
-      outW: 1080, outH: Math.round(1080 * ratio), minW: 540, minH: Math.round(540 * ratio), shrink: true,
-      save: function (blob) { return uploadImage('wallpaper', blob).then(setWallpaper); },
-      cancel: function () {} });
-  });
-  $('#wallPreview').addEventListener('click', function () { $('#wallFile').click(); });
-  $('#removeWall').addEventListener('click', function () { setWallpaper(''); });
-
-  loaders.persona = function () {
-    return api('/api/settings').then(function (s) {
-      setCover(s.persona.cover || '');
-      setWallpaper(s.persona.wallpaper);
-      $('#p_about').value = s.persona.about || '';
-      $('#p_voice').value = s.persona.voice || '';
-      $('#p_topics').value = (s.persona.topics || []).join(', ');
-      $('#p_never').value = (s.persona.never || []).join(', ');
-      $('#p_language').value = s.persona.language || 'English';
-      var tags = s.persona.hashtags || {};
-      fillTags($('#h_normal'), tags.normal);
-      fillTags($('#h_spicy'), tags.spicy);
-      fillSamples('normal', s.samples.normal);
-      fillSamples('spicy', s.samples.spicy);
-      $('#mix').value = s.spicy_pct;
-      $('#mixVal').textContent = s.spicy_pct + '%';
+  // ---------- persona: load + save ----------
+  const showMix = () => { $('#mixVal').textContent = $('#mix').value + '%'; };
+  loaders.persona = async () => {
+    const { persona, samples, spicy_pct } = await api('/api/settings');
+    setImages(persona);
+    ['about', 'voice'].forEach((k) => { $('#p_' + k).value = persona[k] || ''; });
+    ['topics', 'never'].forEach((k) => { $('#p_' + k).value = (persona[k] || []).join(', '); });
+    $('#p_language').value = persona.language || 'English';
+    LANES.forEach((lane) => {
+      fillTags($('#h_' + lane), persona.hashtags?.[lane]);
+      fillSamples(lane, samples[lane]);
     });
+    $('#mix').value = spicy_pct;
+    showMix();
   };
-  $('#mix').addEventListener('input', function () { $('#mixVal').textContent = this.value + '%'; });
-  $('#saveSettings').addEventListener('click', function () {
-    var b = this;
-    busy(b, function () {
-      var note = dropDuplicates();
-      return api('/api/settings', 'PUT', {
-        persona: {
-          about: $('#p_about').value, voice: $('#p_voice').value, language: $('#p_language').value,
-          topics: commas($('#p_topics').value), never: commas($('#p_never').value),
-          hashtags: { normal: readTags($('#h_normal')), spicy: readTags($('#h_spicy')) },
-          cover: coverData.startsWith('/images/') ? coverData : '',
-          wallpaper: wallpaperData.startsWith('/images/') ? wallpaperData : '',
-        },
-        samples: { normal: readSamples('normal'), spicy: readSamples('spicy') },
-        spicy_pct: +$('#mix').value,
-      }).then(function (r) { toast('Persona saved' + note + skippedNote(r)); loadState(); });
+  on('#mix', 'input', showMix);
+  on('#saveSettings', 'click', (e) => busy(e.target, async () => {
+    await saveSettings('Persona saved', {
+      persona: {
+        about: $('#p_about').value, voice: $('#p_voice').value, language: $('#p_language').value,
+        topics: commas($('#p_topics').value), never: commas($('#p_never').value),
+        hashtags: { normal: readTags($('#h_normal')), spicy: readTags($('#h_spicy')) },
+        ...images,
+      },
+      spicy_pct: +$('#mix').value,
     });
-  });
+    loadState();
+  }));
 
   // ---------- start ----------
-  api('/api/settings').then(function (s) { setCover(s.persona.cover || ''); setWallpaper(s.persona.wallpaper); });
+  api('/api/settings').then((s) => setImages(s.persona));
   loadState().then(loaders.queue);
   setInterval(loadState, 60000);
-  document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) { loadState(); var a = document.querySelector('#tabs button.active'); if (a.dataset.tab !== 'persona' && loaders[a.dataset.tab]) loaders[a.dataset.tab](); }  // persona: keep unsaved edits
+  on(document, 'visibilitychange', () => {
+    if (document.hidden) return;
+    loadState();
+    if (currentPage() !== 'persona') loaders[currentPage()]?.(); // persona: keep unsaved edits
   });
 })();
